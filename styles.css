@@ -91,6 +91,8 @@ h1 span { color: var(--cyan); }
 .challenge-card p { margin: 8px 0 0 22px; color: #8fa5af; font-size: 11px; line-height: 1.5; }
 .route-stat { display: flex; align-items: end; justify-content: space-between; margin: 17px 0 12px; padding-bottom: 11px; border-bottom: 1px solid #203641; }
 .route-stat strong { display: block; margin-top: 3px; color: var(--cyan); font-family: "DM Mono", monospace; font-size: 22px; font-weight: 400; }
+.checkpoint-stat { text-align: right; }
+.checkpoint-stat strong { color: #c78cff; font-size: 14px; }
 .hop-limit { color: #78909c; font-family: "DM Mono", monospace; font-size: 9px; }
 .mission-controls { display: flex; gap: 7px; }
 .button { display: inline-flex; min-height: 34px; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid transparent; border-radius: 6px; font-size: 10px; font-weight: 600; cursor: pointer; transition: .15s ease; }

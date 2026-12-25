@@ -164,6 +164,8 @@ let packetCollected = false;
 let courierTransition = null;
 let collisionNodeId = null;
 let collisionStartedAt = 0;
+const reachedCheckpoints = new Set();
+const checkpointAnimations = new Map();
 
 if (!canvasContext) throw new Error("This browser does not support the Data Courier canvas map.");
 
@@ -254,6 +256,7 @@ function updateMissionDetails() {
   document.querySelector("#map-id").textContent = level.id;
   document.querySelector("#packet-id").textContent = `DC-${String(452 + activeLevel).padStart(4, "0")}`;
   document.querySelector("#hop-limit").textContent = level.maxHops ? `MAX ${level.maxHops} HOPS` : "NO HOP LIMIT";
+  updateCheckpointProgress();
 }
 
 function renderLegend() {
@@ -725,6 +728,7 @@ function drawNetworkCanvas(timestamp = performance.now()) {
     const y = node.y * scaleY;
     const blocked = nodeIsBlocked(node.id);
     const isCheckpoint = (level.checkpointNodes || []).includes(node.id);
+    const checkpointReached = reachedCheckpoints.has(node.id);
     const isCurrent = node.id === current;
     const isVisited = visited.has(node.id) && !isCurrent && node.id !== "destination";
     const isDestination = node.type === "destination";
@@ -732,20 +736,24 @@ function drawNetworkCanvas(timestamp = performance.now()) {
     const isNext = usableNext.has(node.id);
     const haloColor = blocked ? "rgba(255, 101, 126, .42)" :
       isDestination ? "rgba(168, 151, 231, .48)" :
+      checkpointReached ? "rgba(103, 255, 177, .58)" :
       isCheckpoint ? "rgba(199, 140, 255, .52)" :
       isVisited ? "rgba(103, 255, 177, .55)" :
       isRequired ? "rgba(255, 201, 111, .55)" : "rgba(69, 239, 255, .42)";
     const coreColor = blocked ? "#442d33" :
       isDestination ? "#302b48" : isCurrent ? "#22515a" :
+      checkpointReached ? "#174437" :
       isCheckpoint ? "#30243d" :
       isVisited ? "#174437" : "#142a36";
     const strokeColor = blocked ? "#ff657e" :
       isDestination ? "#a897e7" : isCurrent ? "#75e9ea" :
+      checkpointReached ? "#67ffb1" :
       isCheckpoint ? "#c78cff" :
       isVisited ? "#67ffb1" : isRequired ? "#ffc96f" :
       isNext ? "#45efff" : "#54707d";
     const glyphColor = blocked ? "#ff657e" :
       isDestination ? "#c4b8ff" : isCurrent ? "#d6ffff" :
+      checkpointReached ? "#9dffc8" :
       isCheckpoint ? "#e5c7ff" :
       isVisited ? "#67ffb1" : "#a6bac2";
 
@@ -773,7 +781,7 @@ function drawNetworkCanvas(timestamp = performance.now()) {
     context.textAlign = "center";
     context.textBaseline = "middle";
     const glyph = node.type === "source" ? "↑" : isDestination ? "⌖" :
-      blocked ? "×" : isRequired ? "◇" : isCheckpoint ? "◆" : "·";
+      blocked ? "×" : isRequired ? "◇" : checkpointReached ? "✓" : isCheckpoint ? "◆" : "·";
     context.fillText(glyph, x, y);
 
     context.fillStyle = "#a9bac1";
@@ -781,9 +789,28 @@ function drawNetworkCanvas(timestamp = performance.now()) {
     context.textBaseline = "top";
     context.fillText(node.name, x, y + 29);
     if (blocked || isRequired || isCheckpoint) {
-      context.fillStyle = blocked ? "#ff8b99" : isCheckpoint ? "#d6aaff" : "#ffc96f";
+      context.fillStyle = blocked ? "#ff8b99" :
+        checkpointReached ? "#9dffc8" : isCheckpoint ? "#d6aaff" : "#ffc96f";
       context.font = "8px 'DM Mono', Consolas, monospace";
-      context.fillText(blocked ? "FIREWALL" : isRequired ? "REQUIRED" : "CHECKPOINT", x, y + 41);
+      context.fillText(blocked ? "FIREWALL" : isRequired ? "REQUIRED" :
+        checkpointReached ? "COMPLETE" : "CHECKPOINT", x, y + 41);
+    }
+    const checkpointStartedAt = checkpointAnimations.get(node.id);
+    if (checkpointStartedAt !== undefined) {
+      const progress = (timestamp - checkpointStartedAt) / 700;
+      if (progress >= 1) {
+        checkpointAnimations.delete(node.id);
+      } else {
+        context.save();
+        context.beginPath();
+        context.arc(x, y, 28 + progress * 22, 0, Math.PI * 2);
+        context.strokeStyle = `rgba(103, 255, 177, ${1 - progress})`;
+        context.lineWidth = 2;
+        context.shadowColor = "#67ffb1";
+        context.shadowBlur = 18 * (1 - progress);
+        context.stroke();
+        context.restore();
+      }
     }
     context.restore();
 
@@ -808,6 +835,13 @@ function drawNetworkCanvas(timestamp = performance.now()) {
   const courierPosition = getCourierPosition(timestamp);
   const courierX = Math.max(30, Math.min(networkCanvas.width - 30, courierPosition.x * scaleX));
   const courierY = Math.max(74, Math.min(networkCanvas.height - 20, courierPosition.y * scaleY));
+  (level.checkpointNodes || []).forEach(id => {
+    const checkpoint = nodeById.get(id);
+    if (!reachedCheckpoints.has(id) &&
+        Math.hypot(courierX - checkpoint.x * scaleX, courierY - checkpoint.y * scaleY) <= 28) {
+      registerCheckpoint(checkpoint);
+    }
+  });
   if (!packetCollected) {
     const pickupNode = nodeById.get(level.packetNode);
     const pickupX = pickupNode.x * scaleX + 20;
@@ -964,6 +998,11 @@ function updateRouteDisplay() {
     group.classList.toggle("is-visited", visited.has(id) && id !== current && id !== "destination");
     group.classList.toggle("is-next", nextIds.has(id));
     group.setAttribute("aria-disabled", String(nodeIsBlocked(id) || delivered));
+    if ((level.checkpointNodes || []).includes(id)) {
+      const node = nodeById.get(id);
+      group.setAttribute("aria-label",
+        `${node.name}, delivery checkpoint${reachedCheckpoints.has(id) ? ", reached" : ""}`);
+    }
   });
 
   document.querySelector("#hop-count").textContent = String(Math.max(0, route.length - 1));
@@ -971,6 +1010,25 @@ function updateRouteDisplay() {
   document.querySelector("#network-state").textContent = delivered ? "DELIVERY CONFIRMED" :
     packetCollected ? "PACKET SECURED" : "PICKUP REQUIRED";
   drawNetworkCanvas();
+}
+
+function updateCheckpointProgress() {
+  const level = levels[activeLevel];
+  const total = (level.checkpointNodes || []).length;
+  document.querySelector("#checkpoint-count").textContent =
+    `${reachedCheckpoints.size} / ${total}`;
+  document.querySelector("#checkpoint-progress").setAttribute(
+    "aria-label",
+    `Delivery checkpoints: ${reachedCheckpoints.size} of ${total} reached`
+  );
+  nodeLayer.querySelectorAll(".node").forEach(group => {
+    const id = group.getAttribute("data-node");
+    if (!(level.checkpointNodes || []).includes(id)) return;
+    const node = nodeById.get(id);
+    if (!node) return;
+    group.setAttribute("aria-label",
+      `${node.name}, delivery checkpoint${reachedCheckpoints.has(id) ? ", reached" : ""}`);
+  });
 }
 
 function setMessage(message, isError) {
@@ -983,6 +1041,17 @@ function registerFirewallCollision(id) {
   collisionStartedAt = performance.now();
   setMessage("Firewall collision blocked. Choose a different relay.", true);
   drawNetworkCanvas(collisionStartedAt);
+}
+
+function registerCheckpoint(node) {
+  if (reachedCheckpoints.has(node.id)) return;
+  reachedCheckpoints.add(node.id);
+  if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    checkpointAnimations.set(node.id, performance.now());
+  }
+  updateCheckpointProgress();
+  const total = levels[activeLevel].checkpointNodes.length;
+  setMessage(`Checkpoint ${reachedCheckpoints.size} of ${total} reached at ${node.name}.`, false);
 }
 
 function collectDataPacket() {
@@ -1144,6 +1213,8 @@ function loadLevel(index) {
   packetCollected = false;
   courierTransition = null;
   collisionNodeId = null;
+  reachedCheckpoints.clear();
+  checkpointAnimations.clear();
   delivered = false;
   deliveryBanner.hidden = true;
   setMessage(getGuidedHint() || "Choose a connected relay to begin routing.", false);
@@ -1167,9 +1238,12 @@ document.querySelector("#restart-button").addEventListener("click", () => {
   packetCollected = false;
   courierTransition = null;
   collisionNodeId = null;
+  reachedCheckpoints.clear();
+  checkpointAnimations.clear();
   delivered = false;
   deliveryBanner.hidden = true;
   setMessage("Route cleared. Choose a connected relay to start again.", false);
+  updateCheckpointProgress();
   updateRouteDisplay();
 });
 nextButton.addEventListener("click", () => {
