@@ -306,6 +306,21 @@ function beginCourierTravel(fromId, toId) {
 function drawDataPacket(context, x, y, timestamp) {
   const packetX = Math.max(11, Math.min(networkCanvas.width - 11, x));
   const packetY = Math.max(11, Math.min(networkCanvas.height - 11, y + Math.sin(timestamp / 290 + 1.4) * 1.5));
+  const pulse = (Math.sin(timestamp / 240) + 1) / 2;
+  const pulseRadius = Math.min(
+    13 + pulse * 4,
+    packetX - 2,
+    networkCanvas.width - packetX - 2,
+    packetY - 2,
+    networkCanvas.height - packetY - 2
+  );
+  const glowRadius = Math.min(
+    17 + pulse * 5,
+    packetX,
+    networkCanvas.width - packetX,
+    packetY,
+    networkCanvas.height - packetY
+  );
 
   context.save();
   context.beginPath();
@@ -317,11 +332,19 @@ function drawDataPacket(context, x, y, timestamp) {
   context.shadowBlur = 7;
   context.stroke();
 
-  const packetGlow = context.createRadialGradient(packetX, packetY, 1, packetX, packetY, 17);
-  packetGlow.addColorStop(0, "rgba(69, 239, 255, .3)");
+  const packetGlow = context.createRadialGradient(packetX, packetY, 1, packetX, packetY, glowRadius);
+  packetGlow.addColorStop(0, `rgba(69, 239, 255, ${0.22 + pulse * 0.25})`);
   packetGlow.addColorStop(1, "rgba(69, 239, 255, 0)");
   context.fillStyle = packetGlow;
-  context.fillRect(packetX - 17, packetY - 17, 34, 34);
+  context.fillRect(packetX - glowRadius, packetY - glowRadius, glowRadius * 2, glowRadius * 2);
+
+  context.beginPath();
+  context.arc(packetX, packetY, pulseRadius, 0, Math.PI * 2);
+  context.strokeStyle = `rgba(105, 247, 255, ${0.25 + pulse * 0.65})`;
+  context.lineWidth = 0.8 + pulse * 0.7;
+  context.shadowColor = "#45efff";
+  context.shadowBlur = 5 + pulse * 11;
+  context.stroke();
 
   context.beginPath();
   context.moveTo(packetX - 9, packetY - 6);
@@ -334,9 +357,9 @@ function drawDataPacket(context, x, y, timestamp) {
   context.closePath();
   context.fillStyle = "#0a2638";
   context.strokeStyle = "#6af5ff";
-  context.lineWidth = 1.4;
+  context.lineWidth = 1.3 + pulse * 0.6;
   context.shadowColor = "#45efff";
-  context.shadowBlur = 12;
+  context.shadowBlur = 8 + pulse * 12;
   context.fill();
   context.stroke();
 
