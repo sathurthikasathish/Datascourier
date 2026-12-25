@@ -111,8 +111,9 @@ h1 span { color: var(--cyan); }
 .map-id { color: #6f8792; }
 .map-hint { color: #76909c; font-size: 8px; }
 .hint-key { margin-right: 5px; padding: 3px 4px; border: 1px solid #314955; border-radius: 3px; color: #b2c2c8; font-size: 7px; }
-.map-wrap { flex: 1; min-height: 315px; padding: 7px 10px 0; }
-#network-map { display: block; width: 100%; height: 100%; min-height: 315px; }
+.map-wrap { position: relative; flex: 1; min-height: 315px; padding: 7px 10px 0; }
+#network-canvas { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; cursor: crosshair; }
+#network-map.accessibility-map { position: absolute; top: 0; left: 0; display: block; width: 1px; height: 1px; min-height: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; pointer-events: none; }
 .map-grid { stroke: rgba(115, 160, 185, .1); }
 .edge { stroke: #344a56; stroke-width: 2; transition: stroke .2s, opacity .2s; }
 .edge.is-usable { stroke: #49bac1; opacity: .7; }
@@ -195,7 +196,7 @@ h1 span { color: var(--cyan); }
   .mission-controls { max-width: 360px; }
   .network-panel { min-height: 380px; }
   .map-wrap { min-height: 270px; padding: 5px 4px 0; }
-  #network-map { min-height: 270px; }
+  #network-canvas { min-height: 0; }
   .network-toolbar { padding: 0 10px; }
   .network-title { font-size: 8px; gap: 6px; }
   .map-hint { font-size: 0; }

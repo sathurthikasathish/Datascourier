@@ -137,6 +137,8 @@ const svgNamespace = "http://www.w3.org/2000/svg";
 const levelList = document.querySelector("#level-list");
 const edgeLayer = document.querySelector("#edge-layer");
 const nodeLayer = document.querySelector("#node-layer");
+const networkCanvas = document.querySelector("#network-canvas");
+const canvasContext = networkCanvas.getContext("2d");
 const mapLegend = document.querySelector("#map-legend");
 const gameMessage = document.querySelector("#game-message");
 const deliveryBanner = document.querySelector("#delivery-banner");
@@ -146,6 +148,8 @@ let activeLevel = 0;
 let highestUnlocked = 0;
 let route = [];
 let delivered = false;
+
+if (!canvasContext) throw new Error("This browser does not support the Data Courier canvas map.");
 
 function svgElement(name, attributes) {
   const element = document.createElementNS(svgNamespace, name);
@@ -263,6 +267,149 @@ function renderLegend() {
   }
 }
 
+function drawNetworkCanvas() {
+  const context = canvasContext;
+  const level = levels[activeLevel];
+  const scaleX = networkCanvas.width / 960;
+  const scaleY = networkCanvas.height / 520;
+  const routeEdges = new Set(route.slice(1).map((id, index) =>
+    [route[index], id].sort().join("|")
+  ));
+  const current = route[route.length - 1];
+  const visited = new Set(route);
+  const usableNext = new Set(adjacentNodes(current).filter(id =>
+    !nodeIsBlocked(id) && edgeIsUsable(getEdgeBetween(current, id)) && !visited.has(id)
+  ));
+
+  context.clearRect(0, 0, networkCanvas.width, networkCanvas.height);
+  context.fillStyle = "#071521";
+  context.fillRect(0, 0, networkCanvas.width, networkCanvas.height);
+
+  const glow = context.createRadialGradient(400, 250, 30, 400, 250, 520);
+  glow.addColorStop(0, "rgba(10, 87, 108, 0.18)");
+  glow.addColorStop(1, "rgba(5, 12, 22, 0)");
+  context.fillStyle = glow;
+  context.fillRect(0, 0, networkCanvas.width, networkCanvas.height);
+
+  context.beginPath();
+  context.strokeStyle = "rgba(79, 181, 207, 0.09)";
+  context.lineWidth = 1;
+  for (let x = 0; x <= networkCanvas.width; x += 32) {
+    context.moveTo(x, 0);
+    context.lineTo(x, networkCanvas.height);
+  }
+  for (let y = 0; y <= networkCanvas.height; y += 32) {
+    context.moveTo(0, y);
+    context.lineTo(networkCanvas.width, y);
+  }
+  context.stroke();
+
+  level.edges.forEach(edge => {
+    const from = nodeById.get(edge.a);
+    const to = nodeById.get(edge.b);
+    const fromX = from.x * scaleX;
+    const fromY = from.y * scaleY;
+    const toX = to.x * scaleX;
+    const toY = to.y * scaleY;
+    const key = [edge.a, edge.b].sort().join("|");
+    const blocked = !edgeIsUsable(edge) || nodeIsBlocked(edge.a) || nodeIsBlocked(edge.b);
+    const onRoute = routeEdges.has(key);
+
+    context.save();
+    context.beginPath();
+    context.moveTo(fromX, fromY);
+    context.lineTo(toX, toY);
+    context.lineWidth = onRoute ? 3 : 2;
+    context.strokeStyle = onRoute ? "#67ffb1" : blocked ? "#754b55" : "#38bdca";
+    context.globalAlpha = onRoute || !blocked ? 0.82 : 0.48;
+    context.shadowColor = onRoute ? "#67ffb1" : blocked ? "#ff657e" : "#45efff";
+    context.shadowBlur = onRoute ? 13 : blocked ? 3 : 7;
+    if (blocked) context.setLineDash([5, 6]);
+    context.stroke();
+    context.restore();
+
+    const label = level.minBandwidth ? `${edge.bandwidth}u` :
+      level.secureOnly && edge.secure ? "◆" : "";
+    if (label) {
+      const midX = (fromX + toX) / 2;
+      const midY = (fromY + toY) / 2;
+      context.fillStyle = "#081925";
+      context.strokeStyle = edge.secure ? "rgba(103, 255, 177, .55)" : "rgba(69, 239, 255, .35)";
+      context.lineWidth = 1;
+      context.fillRect(midX - 16, midY - 9, 32, 18);
+      context.strokeRect(midX - 16, midY - 9, 32, 18);
+      context.fillStyle = edge.secure ? "#67ffb1" : "#9cb2bd";
+      context.font = "10px 'DM Mono', Consolas, monospace";
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillText(label, midX, midY);
+    }
+  });
+
+  level.nodes.forEach(node => {
+    const x = node.x * scaleX;
+    const y = node.y * scaleY;
+    const blocked = nodeIsBlocked(node.id);
+    const isCurrent = node.id === current;
+    const isVisited = visited.has(node.id) && !isCurrent && node.id !== "destination";
+    const isDestination = node.type === "destination";
+    const isRequired = node.type === "required";
+    const isNext = usableNext.has(node.id);
+    const haloColor = blocked ? "rgba(255, 101, 126, .42)" :
+      isDestination ? "rgba(168, 151, 231, .48)" :
+      isVisited ? "rgba(103, 255, 177, .55)" :
+      isRequired ? "rgba(255, 201, 111, .55)" : "rgba(69, 239, 255, .42)";
+    const coreColor = blocked ? "#442d33" :
+      isDestination ? "#302b48" : isCurrent ? "#22515a" :
+      isVisited ? "#174437" : "#142a36";
+    const strokeColor = blocked ? "#ff657e" :
+      isDestination ? "#a897e7" : isCurrent ? "#75e9ea" :
+      isVisited ? "#67ffb1" : isRequired ? "#ffc96f" :
+      isNext ? "#45efff" : "#54707d";
+    const glyphColor = blocked ? "#ff657e" :
+      isDestination ? "#c4b8ff" : isCurrent ? "#d6ffff" :
+      isVisited ? "#67ffb1" : "#a6bac2";
+
+    context.save();
+    context.beginPath();
+    context.arc(x, y, isCurrent ? 28 : 25, 0, Math.PI * 2);
+    context.fillStyle = blocked ? "rgba(255, 101, 126, .08)" : "rgba(69, 239, 255, .07)";
+    context.strokeStyle = haloColor;
+    context.lineWidth = isCurrent ? 2 : 1;
+    context.shadowColor = strokeColor;
+    context.shadowBlur = isCurrent || isNext || isRequired ? 16 : 8;
+    context.fill();
+    context.stroke();
+
+    context.beginPath();
+    context.arc(x, y, 17, 0, Math.PI * 2);
+    context.fillStyle = coreColor;
+    context.strokeStyle = strokeColor;
+    context.lineWidth = 2;
+    context.fill();
+    context.stroke();
+    context.shadowBlur = 0;
+    context.fillStyle = glyphColor;
+    context.font = "16px 'DM Mono', Consolas, monospace";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    const glyph = node.type === "source" ? "↑" : isDestination ? "⌖" :
+      blocked ? "×" : isRequired ? "◇" : "·";
+    context.fillText(glyph, x, y);
+
+    context.fillStyle = "#a9bac1";
+    context.font = "9px 'DM Mono', Consolas, monospace";
+    context.textBaseline = "top";
+    context.fillText(node.name, x, y + 29);
+    if (blocked || isRequired) {
+      context.fillStyle = blocked ? "#ff8b99" : "#ffc96f";
+      context.font = "8px 'DM Mono', Consolas, monospace";
+      context.fillText(blocked ? "FIREWALL" : "REQUIRED", x, y + 41);
+    }
+    context.restore();
+  });
+}
+
 function renderMap() {
   const level = levels[activeLevel];
   nodeById.clear();
@@ -376,6 +523,7 @@ function updateRouteDisplay() {
   document.querySelector("#hop-count").textContent = String(Math.max(0, route.length - 1));
   document.querySelector("#undo-button").disabled = route.length <= 1 || delivered;
   document.querySelector("#network-state").textContent = delivered ? "DELIVERY CONFIRMED" : "ROUTE ACTIVE";
+  drawNetworkCanvas();
 }
 
 function setMessage(message, isError) {
@@ -482,6 +630,22 @@ document.querySelector("#reset-campaign").addEventListener("click", () => {
   highestUnlocked = 0;
   loadLevel(0);
   setMessage("Campaign reset. Begin again with the first packet.", false);
+});
+
+networkCanvas.addEventListener("click", event => {
+  const bounds = networkCanvas.getBoundingClientRect();
+  const canvasX = ((event.clientX - bounds.left) / bounds.width) * networkCanvas.width;
+  const canvasY = ((event.clientY - bounds.top) / bounds.height) * networkCanvas.height;
+  const scaleX = networkCanvas.width / 960;
+  const scaleY = networkCanvas.height / 520;
+  const hit = levels[activeLevel].nodes
+    .map(node => ({
+      node,
+      distance: Math.hypot(node.x * scaleX - canvasX, node.y * scaleY - canvasY)
+    }))
+    .filter(candidate => candidate.distance <= 28)
+    .sort((a, b) => a.distance - b.distance)[0];
+  if (hit) selectNode(hit.node.id);
 });
 
 loadLevel(0);

@@ -70,7 +70,8 @@
             <div class="map-hint"><span class="hint-key">CLICK</span> connected relay to route</div>
           </div>
           <div class="map-wrap">
-            <svg id="network-map" viewBox="0 0 960 520" role="img" aria-label="Network map. Choose a connected relay to route the packet.">
+            <canvas id="network-canvas" width="800" height="500" aria-hidden="true"></canvas>
+            <svg id="network-map" class="accessibility-map" viewBox="0 0 960 520" role="img" aria-label="Network map. Choose a connected relay to route the packet.">
               <defs>
                 <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
                   <path d="M 32 0 L 0 0 0 32" fill="none" stroke="rgba(115, 160, 185, .08)" stroke-width="1"/>
