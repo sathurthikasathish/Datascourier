@@ -149,6 +149,7 @@ const gameMessage = document.querySelector("#game-message");
 const deliveryBanner = document.querySelector("#delivery-banner");
 const nextButton = document.querySelector("#next-button");
 const nodeById = new Map();
+const deliveryZoneRadius = 36;
 let activeLevel = 0;
 let highestUnlocked = 0;
 let route = [];
@@ -247,7 +248,7 @@ function renderLegend() {
   const items = [
     ["", "Relay"],
     ["source", "Source"],
-    ["destination", "Destination"],
+    ["delivery-zone", "Delivery zone"],
     ["packet", "Data packet"]
   ];
   const level = levels[activeLevel];
@@ -555,6 +556,27 @@ function drawCourierCharacter(context, x, nodeY, timestamp, isTraveling, hasPack
   context.restore();
 }
 
+function drawDeliveryZone(context, x, y, timestamp) {
+  const pulse = (Math.sin(timestamp / 320) + 1) / 2;
+  context.save();
+  context.beginPath();
+  context.arc(x, y, deliveryZoneRadius - 2 + pulse * 3, 0, Math.PI * 2);
+  context.fillStyle = `rgba(103, 255, 177, ${0.035 + pulse * 0.035})`;
+  context.strokeStyle = `rgba(103, 255, 177, ${0.55 + pulse * 0.35})`;
+  context.lineWidth = 2;
+  context.shadowColor = "#67ffb1";
+  context.shadowBlur = 12 + pulse * 8;
+  context.fill();
+  context.stroke();
+  context.shadowBlur = 0;
+  context.fillStyle = "#9dffc8";
+  context.font = "7px 'DM Mono', Consolas, monospace";
+  context.textAlign = "center";
+  context.textBaseline = "bottom";
+  context.fillText("DELIVERY ZONE", x, y + deliveryZoneRadius + 14);
+  context.restore();
+}
+
 function drawNetworkCanvas(timestamp = performance.now()) {
   const context = canvasContext;
   const level = levels[activeLevel];
@@ -670,6 +692,11 @@ function drawNetworkCanvas(timestamp = performance.now()) {
     }
   });
 
+  const deliveryNode = nodeById.get("destination");
+  const deliveryX = deliveryNode.x * scaleX;
+  const deliveryY = deliveryNode.y * scaleY;
+  drawDeliveryZone(context, deliveryX, deliveryY, timestamp);
+
   level.nodes.forEach(node => {
     const x = node.x * scaleX;
     const y = node.y * scaleY;
@@ -762,6 +789,10 @@ function drawNetworkCanvas(timestamp = performance.now()) {
     Boolean(courierTransition),
     packetCollected
   );
+  if (!delivered && route[route.length - 1] === "destination" &&
+      Math.hypot(courierX - deliveryX, courierY - deliveryY) <= deliveryZoneRadius) {
+    finishDelivery();
+  }
 
   const scanY = (timestamp / 18) % (networkCanvas.height + 36) - 18;
   const scanline = context.createLinearGradient(0, scanY - 18, 0, scanY + 18);
@@ -820,7 +851,7 @@ function renderMap() {
       "data-node": node.id
     });
     if (node.type === "source") group.setAttribute("aria-label", "Source, current starting relay");
-    if (node.type === "destination") group.setAttribute("aria-label", "Drop point, destination");
+    if (node.type === "destination") group.setAttribute("aria-label", "Delivery zone, drop point destination");
     if (blocked) group.classList.add("is-blocked");
     if (node.type === "destination") group.classList.add("is-destination");
     if (node.type === "required") group.classList.add("is-required");
@@ -901,7 +932,7 @@ function collectDataPacket() {
   if (packetCollected) return;
   packetCollected = true;
   document.querySelector("#network-state").textContent = "PACKET SECURED";
-  setMessage("Data packet picked up. Deliver it to the drop point.", false);
+  setMessage("Data packet picked up. Deliver it by entering the glowing delivery zone.", false);
 }
 
 function moveCourier(direction) {
@@ -978,7 +1009,6 @@ function selectNode(id) {
   route.push(id);
   setMessage("", false);
   updateRouteDisplay();
-  if (id === "destination") finishDelivery();
 }
 
 function finishDelivery() {
@@ -986,8 +1016,8 @@ function finishDelivery() {
   const routeSet = new Set(route);
   if (!packetCollected && routeSet.has(level.packetNode)) collectDataPacket();
   if (!packetCollected) {
+    beginCourierTravel("destination", route[route.length - 2]);
     route.pop();
-    courierTransition = null;
     updateRouteDisplay();
     const packetNode = level.nodes.find(node => node.id === level.packetNode);
     setMessage(`Pick up the data packet at ${packetNode.name} before delivery.`, true);
@@ -995,8 +1025,8 @@ function finishDelivery() {
   }
   const missingRequired = (level.requiredNodes || []).filter(id => !routeSet.has(id));
   if (missingRequired.length > 0) {
+    beginCourierTravel("destination", route[route.length - 2]);
     route.pop();
-    courierTransition = null;
     updateRouteDisplay();
     setMessage("The packet needs the cipher relay first. Find a route through it.", true);
     return;
