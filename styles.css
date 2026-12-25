@@ -101,6 +101,10 @@ h1 span { color: var(--cyan); }
 .checkpoint-stat { text-align: right; }
 .checkpoint-stat strong { color: #c78cff; font-size: 14px; }
 .hop-limit { color: #78909c; font-family: "DM Mono", monospace; font-size: 9px; }
+.run-hud { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin: 0 0 12px; }
+.run-hud > div { min-width: 0; padding: 8px; border: 1px solid #223a47; border-radius: 6px; background: rgba(7, 18, 27, .42); }
+.run-hud strong { display: block; overflow: hidden; margin-top: 4px; color: var(--cyan); font-family: "DM Mono", Consolas, monospace; font-size: 12px; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.run-hud > div:last-child strong { color: #d3a7ff; font-size: 10px; }
 .mission-controls { display: flex; gap: 7px; }
 .button { display: inline-flex; min-height: 34px; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid transparent; border-radius: 6px; font-size: 10px; font-weight: 600; cursor: pointer; transition: .15s ease; }
 .button[hidden] { display: none; }

@@ -197,6 +197,10 @@ let collisionStartedAt = 0;
 const reachedCheckpoints = new Set();
 const checkpointAnimations = new Map();
 const switchStates = new Map();
+const scoreAwards = new Set();
+let campaignScore = 0;
+let missionStartedAt = performance.now();
+let missionStoppedAt = null;
 
 if (!canvasContext) throw new Error("This browser does not support the Data Courier canvas map.");
 
@@ -269,6 +273,18 @@ function updateCampaignProgress() {
     `${String(highestUnlocked + 1).padStart(2, "0")} / 05`;
   document.querySelector("#progress-fill").style.width =
     `${((highestUnlocked + 1) / levels.length) * 100}%`;
+}
+
+function updateScore() {
+  document.querySelector("#score-count").textContent = campaignScore.toLocaleString();
+}
+
+function updateMissionTimer() {
+  const endTime = missionStoppedAt === null ? performance.now() : missionStoppedAt;
+  const elapsedSeconds = Math.floor((endTime - missionStartedAt) / 1000);
+  const minutes = String(Math.floor(elapsedSeconds / 60)).padStart(2, "0");
+  const seconds = String(elapsedSeconds % 60).padStart(2, "0");
+  document.querySelector("#mission-time").textContent = `${minutes}:${seconds}`;
 }
 
 function updateMissionDetails() {
@@ -1083,6 +1099,9 @@ function updateRouteDisplay() {
   });
   document.querySelector("#hop-count").textContent = String(Math.max(0, route.length - 1));
   document.querySelector("#undo-button").disabled = route.length <= 1 || delivered;
+  const remainingHops = level.maxHops ? Math.max(0, level.maxHops - (route.length - 1)) : null;
+  document.querySelector("#remaining-resources").textContent = remainingHops === null
+    ? "UNLIMITED" : `${remainingHops} ${remainingHops === 1 ? "HOP" : "HOPS"}`;
   document.querySelector("#network-state").textContent = delivered ? "DELIVERY CONFIRMED" :
     packetCollected ? "PACKET SECURED" : "PICKUP REQUIRED";
   drawNetworkCanvas();
@@ -1122,6 +1141,12 @@ function registerFirewallCollision(id) {
 function registerCheckpoint(node) {
   if (reachedCheckpoints.has(node.id)) return;
   reachedCheckpoints.add(node.id);
+  const awardKey = `checkpoint:${activeLevel}:${node.id}`;
+  if (!scoreAwards.has(awardKey)) {
+    scoreAwards.add(awardKey);
+    campaignScore += 25;
+    updateScore();
+  }
   if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
     checkpointAnimations.set(node.id, performance.now());
   }
@@ -1298,6 +1323,14 @@ function finishDelivery() {
   }
 
   delivered = true;
+  missionStoppedAt = performance.now();
+  updateMissionTimer();
+  const deliveryAwardKey = `delivery:${activeLevel}`;
+  if (!scoreAwards.has(deliveryAwardKey)) {
+    scoreAwards.add(deliveryAwardKey);
+    campaignScore += 100;
+    updateScore();
+  }
   highestUnlocked = Math.min(levels.length - 1, Math.max(highestUnlocked, activeLevel + 1));
   createLevelTabs();
   updateCampaignProgress();
@@ -1321,6 +1354,8 @@ function loadLevel(index) {
   if (index < 0 || index >= levels.length || index > highestUnlocked) return;
   activeLevel = index;
   route = ["source"];
+  missionStartedAt = performance.now();
+  missionStoppedAt = null;
   packetCollected = false;
   courierTransition = null;
   collisionNodeId = null;
@@ -1331,6 +1366,7 @@ function loadLevel(index) {
   resetNetworkSwitches();
   setMessage(getGuidedHint() || "Choose a connected relay to begin routing.", false);
   updateMissionDetails();
+  updateMissionTimer();
   createLevelTabs();
   updateCampaignProgress();
   renderMap();
@@ -1364,6 +1400,9 @@ nextButton.addEventListener("click", () => {
 });
 document.querySelector("#reset-campaign").addEventListener("click", () => {
   highestUnlocked = 0;
+  campaignScore = 0;
+  scoreAwards.clear();
+  updateScore();
   loadLevel(0);
   setMessage("Campaign reset. Begin again with the first packet.", false);
 });
@@ -1402,6 +1441,8 @@ networkCanvas.addEventListener("keydown", event => {
 });
 
 loadLevel(0);
+updateScore();
+window.setInterval(updateMissionTimer, 1000);
 
 if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
   let lastAnimationDraw = 0;
