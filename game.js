@@ -156,6 +156,8 @@ let route = [];
 let delivered = false;
 let packetCollected = false;
 let courierTransition = null;
+let collisionNodeId = null;
+let collisionStartedAt = 0;
 
 if (!canvasContext) throw new Error("This browser does not support the Data Courier canvas map.");
 
@@ -760,6 +762,23 @@ function drawNetworkCanvas(timestamp = performance.now()) {
       context.fillText(blocked ? "FIREWALL" : "REQUIRED", x, y + 41);
     }
     context.restore();
+
+    if (collisionNodeId === node.id) {
+      const progress = (timestamp - collisionStartedAt) / 480;
+      if (progress >= 1) {
+        collisionNodeId = null;
+      } else {
+        context.save();
+        context.beginPath();
+        context.arc(x, y, 29 + progress * 9, 0, Math.PI * 2);
+        context.strokeStyle = `rgba(255, 101, 126, ${1 - progress})`;
+        context.lineWidth = 2;
+        context.shadowColor = "#ff657e";
+        context.shadowBlur = 18 * (1 - progress);
+        context.stroke();
+        context.restore();
+      }
+    }
   });
 
   const courierPosition = getCourierPosition(timestamp);
@@ -930,6 +949,13 @@ function setMessage(message, isError) {
   gameMessage.classList.toggle("is-error", Boolean(isError));
 }
 
+function registerFirewallCollision(id) {
+  collisionNodeId = id;
+  collisionStartedAt = performance.now();
+  setMessage("Firewall collision blocked. Choose a different relay.", true);
+  drawNetworkCanvas(collisionStartedAt);
+}
+
 function collectDataPacket() {
   if (packetCollected) return;
   packetCollected = true;
@@ -949,8 +975,7 @@ function moveCourier(direction) {
   const vector = vectors[direction];
   const current = nodeById.get(route[route.length - 1]);
   const visited = new Set(route);
-  const candidates = adjacentNodes(current.id)
-    .filter(id => !nodeIsBlocked(id) && edgeIsUsable(getEdgeBetween(current.id, id)))
+  const directionalNeighbors = adjacentNodes(current.id)
     .map(id => {
       const neighbor = nodeById.get(id);
       const dx = neighbor.x - current.x;
@@ -961,12 +986,24 @@ function moveCourier(direction) {
       return {
         id,
         visited: visited.has(id),
+        blocked: nodeIsBlocked(id),
         score: crossTrack / forward + Math.hypot(dx, dy) / 100000
       };
     })
-    .filter(candidate => candidate !== null)
+    .filter(candidate => candidate !== null);
+  const candidates = directionalNeighbors
+    .filter(candidate => !candidate.blocked &&
+      edgeIsUsable(getEdgeBetween(current.id, candidate.id)))
     .sort((a, b) => Number(a.visited) - Number(b.visited) || a.score - b.score);
+  const blockedCandidate = directionalNeighbors
+    .filter(candidate => candidate.blocked &&
+      edgeIsUsable(getEdgeBetween(current.id, candidate.id)))
+    .sort((a, b) => a.score - b.score)[0];
 
+  if (blockedCandidate && (!candidates[0] || blockedCandidate.score <= candidates[0].score)) {
+    registerFirewallCollision(blockedCandidate.id);
+    return;
+  }
   if (candidates.length === 0) {
     setMessage(`No usable relay ${vector.label}.`, true);
     return;
@@ -975,8 +1012,9 @@ function moveCourier(direction) {
 }
 
 function selectNode(id) {
-  if (delivered || nodeIsBlocked(id)) {
-    if (nodeIsBlocked(id)) setMessage("Firewall detected. Choose a different relay.", true);
+  if (delivered) return;
+  if (nodeIsBlocked(id)) {
+    registerFirewallCollision(id);
     return;
   }
 
@@ -1055,6 +1093,7 @@ function loadLevel(index) {
   route = ["source"];
   packetCollected = false;
   courierTransition = null;
+  collisionNodeId = null;
   delivered = false;
   deliveryBanner.hidden = true;
   setMessage("Choose a connected relay to begin routing.", false);
@@ -1077,6 +1116,7 @@ document.querySelector("#restart-button").addEventListener("click", () => {
   route = ["source"];
   packetCollected = false;
   courierTransition = null;
+  collisionNodeId = null;
   delivered = false;
   deliveryBanner.hidden = true;
   setMessage("Route cleared. Choose a connected relay to start again.", false);
