@@ -31,10 +31,30 @@ const levels = [
     difficulty: "FIREWALLS",
     description: "Three quarantined relays divide this subnet into upper and lower corridors. Reach Relay C to secure the packet, then find a safe route to the drop point.",
     objective: "Secure the packet and cross the firewall net",
-    challenge: "The center lane is quarantined. An upper shortcut skips the packet, so route through Relay C before delivery.",
+    challenge: "Toggle the north switch to choose the upper bypass or packet ramp. The south switch changes the lower exit to a cross-link. Secure the packet at Relay C before delivery.",
     packetNode: "relay-c",
     checkpointNodes: ["relay-a", "relay-i"],
     blockedNodes: ["relay-b", "relay-e", "relay-h"],
+    switches: [
+      {
+        id: "north",
+        label: "NORTH ROUTE",
+        initialState: "bypass",
+        states: [
+          { value: "bypass", label: "UPPER BYPASS" },
+          { value: "packet-ramp", label: "PACKET RAMP" }
+        ]
+      },
+      {
+        id: "south",
+        label: "SOUTH ROUTE",
+        initialState: "lower",
+        states: [
+          { value: "lower", label: "LOWER EXIT" },
+          { value: "cross-link", label: "CROSS-LINK" }
+        ]
+      }
+    ],
     nodes: [
       { id: "source", name: "SOURCE", x: 80, y: 260, type: "source" },
       { id: "relay-a", name: "RELAY A", x: 250, y: 110 },
@@ -52,10 +72,13 @@ const levels = [
       { a: "source", b: "relay-a" }, { a: "source", b: "relay-b" }, { a: "source", b: "relay-c" },
       { a: "relay-a", b: "relay-d" }, { a: "relay-b", b: "relay-e" }, { a: "relay-c", b: "relay-f" },
       { a: "relay-d", b: "relay-e" }, { a: "relay-e", b: "relay-f" },
-      { a: "relay-d", b: "relay-g" }, { a: "relay-e", b: "relay-h" }, { a: "relay-f", b: "relay-i" },
+      { a: "relay-d", b: "relay-g", switchId: "north", switchState: "bypass" },
+      { a: "relay-d", b: "relay-c", switchId: "north", switchState: "packet-ramp" },
+      { a: "relay-e", b: "relay-h" }, { a: "relay-f", b: "relay-i", switchId: "south", switchState: "lower" },
+      { a: "relay-f", b: "relay-d", switchId: "south", switchState: "cross-link" },
       { a: "relay-g", b: "relay-h" }, { a: "relay-h", b: "relay-i" },
       { a: "relay-g", b: "destination" }, { a: "relay-h", b: "destination" },
-      { a: "relay-i", b: "destination" }, { a: "relay-d", b: "relay-c" }
+      { a: "relay-i", b: "destination" }
     ]
   },
   {
@@ -173,6 +196,7 @@ let collisionNodeId = null;
 let collisionStartedAt = 0;
 const reachedCheckpoints = new Set();
 const checkpointAnimations = new Map();
+const switchStates = new Map();
 
 if (!canvasContext) throw new Error("This browser does not support the Data Courier canvas map.");
 
@@ -194,10 +218,11 @@ function getEdgeBetween(a, b) {
   );
 }
 
-function edgeIsUsable(edge) {
+function edgeIsUsable(edge, states = switchStates) {
   const level = levels[activeLevel];
   if (level.minBandwidth && edge.bandwidth < level.minBandwidth) return false;
   if (level.secureOnly && !edge.secure) return false;
+  if (edge.switchId && states.get(edge.switchId) !== edge.switchState) return false;
   return true;
 }
 
@@ -300,6 +325,41 @@ function renderLegend() {
     secureKey.innerHTML = '<span class="footer-dot"></span> ENCRYPTED ONLY';
     mapLegend.append(secureKey);
   }
+}
+
+function renderNetworkSwitches() {
+  const panel = document.querySelector("#network-switches");
+  const controls = document.querySelector("#switch-controls");
+  const levelSwitches = levels[activeLevel].switches || [];
+  controls.replaceChildren();
+  panel.hidden = levelSwitches.length === 0;
+
+  levelSwitches.forEach(networkSwitch => {
+    const activeValue = switchStates.get(networkSwitch.id);
+    const activeState = networkSwitch.states.find(state => state.value === activeValue);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "button button-muted network-switch";
+    button.setAttribute("aria-label", `${networkSwitch.label}: ${activeState.label}. Toggle path.`);
+    button.setAttribute("aria-pressed", String(activeValue !== networkSwitch.initialState));
+    button.disabled = delivered;
+
+    const label = document.createElement("span");
+    label.textContent = networkSwitch.label;
+    const state = document.createElement("strong");
+    state.textContent = activeState.label;
+    button.append(label, state);
+    button.addEventListener("click", () => toggleNetworkSwitch(networkSwitch.id));
+    controls.append(button);
+  });
+}
+
+function resetNetworkSwitches() {
+  switchStates.clear();
+  (levels[activeLevel].switches || []).forEach(networkSwitch => {
+    switchStates.set(networkSwitch.id, networkSwitch.initialState);
+  });
+  renderNetworkSwitches();
 }
 
 function getCourierPosition(timestamp) {
@@ -649,7 +709,11 @@ function drawNetworkCanvas(timestamp = performance.now()) {
     const toX = to.x * scaleX;
     const toY = to.y * scaleY;
     const key = [edge.a, edge.b].sort().join("|");
+    const switchClosed = Boolean(edge.switchId && switchStates.get(edge.switchId) !== edge.switchState);
     const blocked = !edgeIsUsable(edge) || nodeIsBlocked(edge.a) || nodeIsBlocked(edge.b);
+    const switchClosedOnly = switchClosed && !nodeIsBlocked(edge.a) && !nodeIsBlocked(edge.b) &&
+      (!level.minBandwidth || edge.bandwidth >= level.minBandwidth) &&
+      (!level.secureOnly || edge.secure);
     const onRoute = routeEdges.has(key);
     const onGuide = guidedEdges.has(key);
     const glowPhase = (timestamp / 640 + edgeIndex * 0.23) % 1;
@@ -661,12 +725,14 @@ function drawNetworkCanvas(timestamp = performance.now()) {
     context.lineTo(toX, toY);
     context.lineWidth = onRoute ? 3 : onGuide ? 2.5 : 2;
     context.strokeStyle = onRoute ? "#67ffb1" :
-      blocked ? "#754b55" : onGuide ? "#ffc96f" : "#38bdca";
-    context.globalAlpha = onRoute ? 0.9 : blocked ? 0.48 : onGuide ? 0.9 : 0.62 + glowPulse * 0.2;
+      switchClosedOnly ? "#6d527f" : blocked ? "#754b55" : onGuide ? "#ffc96f" : "#38bdca";
+    context.globalAlpha = onRoute ? 0.9 : switchClosedOnly ? 0.58 : blocked ? 0.48 :
+      onGuide ? 0.9 : 0.62 + glowPulse * 0.2;
     context.shadowColor = onRoute ? "#67ffb1" :
-      blocked ? "#ff657e" : onGuide ? "#ffc96f" : "#45efff";
-    context.shadowBlur = onRoute ? 15 : blocked ? 3 : onGuide ? 10 : 5 + glowPulse * 6;
-    if (blocked) context.setLineDash([5, 6]);
+      switchClosedOnly ? "#c78cff" : blocked ? "#ff657e" : onGuide ? "#ffc96f" : "#45efff";
+    context.shadowBlur = onRoute ? 15 : switchClosedOnly ? 5 : blocked ? 3 : onGuide ? 10 : 5 + glowPulse * 6;
+    if (switchClosedOnly) context.setLineDash([3, 5]);
+    else if (blocked) context.setLineDash([5, 6]);
     else if (onGuide && !onRoute) context.setLineDash([6, 4]);
     context.stroke();
     context.restore();
@@ -1012,6 +1078,9 @@ function updateRouteDisplay() {
     }
   });
 
+  document.querySelectorAll("#switch-controls button").forEach(button => {
+    button.disabled = delivered;
+  });
   document.querySelector("#hop-count").textContent = String(Math.max(0, route.length - 1));
   document.querySelector("#undo-button").disabled = route.length <= 1 || delivered;
   document.querySelector("#network-state").textContent = delivered ? "DELIVERY CONFIRMED" :
@@ -1059,6 +1128,35 @@ function registerCheckpoint(node) {
   updateCheckpointProgress();
   const total = levels[activeLevel].checkpointNodes.length;
   setMessage(`Checkpoint ${reachedCheckpoints.size} of ${total} reached at ${node.name}.`, false);
+}
+
+function toggleNetworkSwitch(id) {
+  if (delivered) return;
+  const level = levels[activeLevel];
+  const networkSwitch = (level.switches || []).find(item => item.id === id);
+  if (!networkSwitch) return;
+
+  const currentValue = switchStates.get(id);
+  const currentIndex = networkSwitch.states.findIndex(state => state.value === currentValue);
+  const nextState = networkSwitch.states[(currentIndex + 1) % networkSwitch.states.length];
+  const nextSwitchStates = new Map(switchStates);
+  nextSwitchStates.set(id, nextState.value);
+  const closesRoutedLink = route.slice(1).some((nodeId, index) => {
+    const edge = getEdgeBetween(route[index], nodeId);
+    return !edgeIsUsable(edge, nextSwitchStates);
+  });
+
+  if (closesRoutedLink) {
+    setMessage("That switch would close a link in your route. Restart the route before toggling it.", true);
+    return;
+  }
+
+  switchStates.set(id, nextState.value);
+  renderNetworkSwitches();
+  updateRouteDisplay();
+  if (!delivered) {
+    setMessage(`${networkSwitch.label} switched to ${nextState.label}. Network paths updated.`, false);
+  }
 }
 
 function collectDataPacket() {
@@ -1156,6 +1254,12 @@ function selectNode(id) {
     return;
   }
   if (!edgeIsUsable(edge)) {
+    if (edge.switchId) {
+      const networkSwitch = (levels[activeLevel].switches || [])
+        .find(item => item.id === edge.switchId);
+      setMessage(`${networkSwitch.label} is routing elsewhere. Toggle it to open this link.`, true);
+      return;
+    }
     const level = levels[activeLevel];
     setMessage(level.secureOnly ? "Unsafe link. Classified packets need an encrypted connection." :
       `Link capacity is too low. Choose a connection rated ${level.minBandwidth}u or higher.`, true);
@@ -1224,6 +1328,7 @@ function loadLevel(index) {
   checkpointAnimations.clear();
   delivered = false;
   deliveryBanner.hidden = true;
+  resetNetworkSwitches();
   setMessage(getGuidedHint() || "Choose a connected relay to begin routing.", false);
   updateMissionDetails();
   createLevelTabs();
@@ -1249,6 +1354,7 @@ document.querySelector("#restart-button").addEventListener("click", () => {
   checkpointAnimations.clear();
   delivered = false;
   deliveryBanner.hidden = true;
+  resetNetworkSwitches();
   setMessage("Route cleared. Choose a connected relay to start again.", false);
   updateCheckpointProgress();
   updateRouteDisplay();
