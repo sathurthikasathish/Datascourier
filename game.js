@@ -777,6 +777,43 @@ function setMessage(message, isError) {
   gameMessage.classList.toggle("is-error", Boolean(isError));
 }
 
+function moveCourier(direction) {
+  if (delivered) return;
+
+  const vectors = {
+    ArrowUp: { x: 0, y: -1, label: "up" },
+    ArrowDown: { x: 0, y: 1, label: "down" },
+    ArrowLeft: { x: -1, y: 0, label: "left" },
+    ArrowRight: { x: 1, y: 0, label: "right" }
+  };
+  const vector = vectors[direction];
+  const current = nodeById.get(route[route.length - 1]);
+  const visited = new Set(route);
+  const candidates = adjacentNodes(current.id)
+    .filter(id => !nodeIsBlocked(id) && edgeIsUsable(getEdgeBetween(current.id, id)))
+    .map(id => {
+      const neighbor = nodeById.get(id);
+      const dx = neighbor.x - current.x;
+      const dy = neighbor.y - current.y;
+      const forward = dx * vector.x + dy * vector.y;
+      if (forward <= 0) return null;
+      const crossTrack = Math.abs(dx * vector.y - dy * vector.x);
+      return {
+        id,
+        visited: visited.has(id),
+        score: crossTrack / forward + Math.hypot(dx, dy) / 100000
+      };
+    })
+    .filter(candidate => candidate !== null)
+    .sort((a, b) => Number(a.visited) - Number(b.visited) || a.score - b.score);
+
+  if (candidates.length === 0) {
+    setMessage(`No usable relay ${vector.label}.`, true);
+    return;
+  }
+  selectNode(candidates[0].id);
+}
+
 function selectNode(id) {
   if (delivered || nodeIsBlocked(id)) {
     if (nodeIsBlocked(id)) setMessage("Firewall detected. Choose a different relay.", true);
@@ -898,6 +935,12 @@ networkCanvas.addEventListener("click", event => {
     .filter(candidate => candidate.distance <= 28)
     .sort((a, b) => a.distance - b.distance)[0];
   if (hit) selectNode(hit.node.id);
+});
+
+networkCanvas.addEventListener("keydown", event => {
+  if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
+  event.preventDefault();
+  moveCourier(event.key);
 });
 
 loadLevel(0);
