@@ -1,0 +1,486 @@
+const levels = [
+  {
+    id: "NET-01",
+    title: "First Packet",
+    difficulty: "STARTER",
+    description: "A routine delivery is waiting. Find a connected route from the source to the destination.",
+    objective: "Deliver packet DC-0452",
+    challenge: "No special restrictions. Learn to move between directly connected relays.",
+    nodes: [
+      { id: "source", name: "SOURCE", x: 90, y: 260, type: "source" },
+      { id: "relay-a", name: "RELAY A", x: 300, y: 150 },
+      { id: "relay-b", name: "RELAY B", x: 300, y: 370 },
+      { id: "relay-c", name: "RELAY C", x: 530, y: 260 },
+      { id: "relay-d", name: "RELAY D", x: 730, y: 150 },
+      { id: "relay-e", name: "RELAY E", x: 730, y: 370 },
+      { id: "destination", name: "DROP POINT", x: 890, y: 260, type: "destination" }
+    ],
+    edges: [
+      { a: "source", b: "relay-a" }, { a: "source", b: "relay-b" },
+      { a: "relay-a", b: "relay-c" }, { a: "relay-b", b: "relay-c" },
+      { a: "relay-c", b: "relay-d" }, { a: "relay-c", b: "relay-e" },
+      { a: "relay-d", b: "destination" }, { a: "relay-e", b: "destination" }
+    ]
+  },
+  {
+    id: "NET-02",
+    title: "Firewall Alley",
+    difficulty: "FIREWALLS",
+    description: "A hostile subnet has several tempting shortcuts. Stay off the quarantined relays.",
+    objective: "Reach the secure drop point",
+    challenge: "Red relays are firewalled and cannot be entered. Route around them.",
+    blockedNodes: ["relay-b", "relay-e"],
+    nodes: [
+      { id: "source", name: "SOURCE", x: 90, y: 260, type: "source" },
+      { id: "relay-a", name: "RELAY A", x: 250, y: 120 },
+      { id: "relay-b", name: "QUARANTINE", x: 250, y: 405 },
+      { id: "relay-c", name: "RELAY C", x: 485, y: 260 },
+      { id: "relay-d", name: "RELAY D", x: 710, y: 120 },
+      { id: "relay-e", name: "QUARANTINE", x: 710, y: 405 },
+      { id: "destination", name: "DROP POINT", x: 890, y: 260, type: "destination" }
+    ],
+    edges: [
+      { a: "source", b: "relay-a" }, { a: "source", b: "relay-b" },
+      { a: "relay-a", b: "relay-c" }, { a: "relay-b", b: "relay-c" },
+      { a: "relay-c", b: "relay-d" }, { a: "relay-c", b: "relay-e" },
+      { a: "relay-d", b: "destination" }, { a: "relay-e", b: "destination" }
+    ]
+  },
+  {
+    id: "NET-03",
+    title: "Bandwidth Squeeze",
+    difficulty: "CAPACITY",
+    description: "This packet is too large for every connection. Check each link before sending.",
+    objective: "Deliver the 4-unit data crate",
+    challenge: "Only links rated 4 or higher have enough capacity. Their bandwidth is shown on the map.",
+    minBandwidth: 4,
+    nodes: [
+      { id: "source", name: "SOURCE", x: 85, y: 265, type: "source" },
+      { id: "relay-a", name: "RELAY A", x: 265, y: 110 },
+      { id: "relay-b", name: "RELAY B", x: 265, y: 420 },
+      { id: "relay-c", name: "RELAY C", x: 475, y: 265 },
+      { id: "relay-d", name: "RELAY D", x: 680, y: 110 },
+      { id: "relay-e", name: "RELAY E", x: 680, y: 420 },
+      { id: "relay-f", name: "RELAY F", x: 820, y: 265 },
+      { id: "destination", name: "DROP POINT", x: 925, y: 265, type: "destination" }
+    ],
+    edges: [
+      { a: "source", b: "relay-a", bandwidth: 5 }, { a: "source", b: "relay-b", bandwidth: 3 },
+      { a: "relay-a", b: "relay-c", bandwidth: 5 }, { a: "relay-a", b: "relay-d", bandwidth: 2 },
+      { a: "relay-b", b: "relay-c", bandwidth: 4 }, { a: "relay-c", b: "relay-d", bandwidth: 3 },
+      { a: "relay-c", b: "relay-e", bandwidth: 4 }, { a: "relay-d", b: "relay-f", bandwidth: 5 },
+      { a: "relay-e", b: "relay-f", bandwidth: 4 }, { a: "relay-f", b: "destination", bandwidth: 5 }
+    ]
+  },
+  {
+    id: "NET-04",
+    title: "Short-Hop Run",
+    difficulty: "HOP LIMIT",
+    description: "The relay is about to go dark. Plot a short route and avoid wasting hops.",
+    objective: "Deliver in 4 hops or fewer",
+    challenge: "The packet times out after 4 hops. You can still backtrack, but the hop budget is tight.",
+    maxHops: 4,
+    nodes: [
+      { id: "source", name: "SOURCE", x: 80, y: 265, type: "source" },
+      { id: "relay-a", name: "RELAY A", x: 235, y: 105 },
+      { id: "relay-b", name: "RELAY B", x: 235, y: 425 },
+      { id: "relay-c", name: "RELAY C", x: 430, y: 265 },
+      { id: "relay-d", name: "RELAY D", x: 610, y: 105 },
+      { id: "relay-e", name: "RELAY E", x: 610, y: 425 },
+      { id: "relay-f", name: "RELAY F", x: 790, y: 265 },
+      { id: "relay-g", name: "RELAY G", x: 790, y: 435 },
+      { id: "destination", name: "DROP POINT", x: 920, y: 265, type: "destination" }
+    ],
+    edges: [
+      { a: "source", b: "relay-a" }, { a: "source", b: "relay-b" }, { a: "source", b: "relay-c" },
+      { a: "relay-a", b: "relay-c" }, { a: "relay-a", b: "relay-d" },
+      { a: "relay-b", b: "relay-c" }, { a: "relay-b", b: "relay-e" },
+      { a: "relay-c", b: "relay-d" }, { a: "relay-c", b: "relay-e" }, { a: "relay-c", b: "relay-f" },
+      { a: "relay-d", b: "relay-f" }, { a: "relay-e", b: "relay-f" }, { a: "relay-e", b: "relay-g" },
+      { a: "relay-f", b: "destination" }, { a: "relay-g", b: "destination" }
+    ]
+  },
+  {
+    id: "NET-05",
+    title: "Cipher Run",
+    difficulty: "ENCRYPTED",
+    description: "The final packet contains classified data. Reach the destination without exposing it.",
+    objective: "Route through the cipher relay",
+    challenge: "Use only green encrypted links and pass through the cipher relay. Unsecured links are unsafe.",
+    secureOnly: true,
+    requiredNodes: ["cipher"],
+    nodes: [
+      { id: "source", name: "SOURCE", x: 75, y: 265, type: "source" },
+      { id: "relay-a", name: "RELAY A", x: 250, y: 105 },
+      { id: "relay-b", name: "RELAY B", x: 250, y: 265 },
+      { id: "relay-c", name: "RELAY C", x: 250, y: 425 },
+      { id: "cipher", name: "CIPHER", x: 485, y: 265, type: "required" },
+      { id: "relay-d", name: "RELAY D", x: 710, y: 105 },
+      { id: "relay-e", name: "RELAY E", x: 710, y: 425 },
+      { id: "relay-f", name: "RELAY F", x: 710, y: 265 },
+      { id: "destination", name: "DROP POINT", x: 910, y: 265, type: "destination" }
+    ],
+    edges: [
+      { a: "source", b: "relay-a", secure: true }, { a: "source", b: "relay-b", secure: false },
+      { a: "source", b: "relay-c", secure: false }, { a: "relay-a", b: "relay-b", secure: false },
+      { a: "relay-a", b: "cipher", secure: true }, { a: "relay-b", b: "cipher", secure: true },
+      { a: "relay-c", b: "cipher", secure: true }, { a: "relay-a", b: "relay-d", secure: true },
+      { a: "cipher", b: "relay-d", secure: true }, { a: "cipher", b: "relay-e", secure: true },
+      { a: "cipher", b: "relay-f", secure: true }, { a: "relay-d", b: "relay-f", secure: false },
+      { a: "relay-e", b: "relay-f", secure: false }, { a: "relay-d", b: "destination", secure: true },
+      { a: "relay-e", b: "destination", secure: false }, { a: "relay-f", b: "destination", secure: true }
+    ]
+  }
+];
+
+const svgNamespace = "http://www.w3.org/2000/svg";
+const levelList = document.querySelector("#level-list");
+const edgeLayer = document.querySelector("#edge-layer");
+const nodeLayer = document.querySelector("#node-layer");
+const mapLegend = document.querySelector("#map-legend");
+const gameMessage = document.querySelector("#game-message");
+const deliveryBanner = document.querySelector("#delivery-banner");
+const nextButton = document.querySelector("#next-button");
+const nodeById = new Map();
+let activeLevel = 0;
+let highestUnlocked = 0;
+let route = [];
+let delivered = false;
+
+function svgElement(name, attributes) {
+  const element = document.createElementNS(svgNamespace, name);
+  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+  return element;
+}
+
+function makeText(className, text) {
+  const element = svgElement("text", { class: className });
+  element.textContent = text;
+  return element;
+}
+
+function getEdgeBetween(a, b) {
+  return levels[activeLevel].edges.find(edge =>
+    (edge.a === a && edge.b === b) || (edge.a === b && edge.b === a)
+  );
+}
+
+function edgeIsUsable(edge) {
+  const level = levels[activeLevel];
+  if (level.minBandwidth && edge.bandwidth < level.minBandwidth) return false;
+  if (level.secureOnly && !edge.secure) return false;
+  return true;
+}
+
+function nodeIsBlocked(id) {
+  return (levels[activeLevel].blockedNodes || []).includes(id);
+}
+
+function adjacentNodes(id) {
+  return levels[activeLevel].edges
+    .filter(edge => edge.a === id || edge.b === id)
+    .map(edge => edge.a === id ? edge.b : edge.a);
+}
+
+function createLevelTabs() {
+  levelList.replaceChildren();
+  levels.forEach((level, index) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "level-tab";
+    button.disabled = index > highestUnlocked;
+    button.setAttribute("aria-label", `Level ${index + 1}: ${level.title}${button.disabled ? ", locked" : ""}`);
+    if (index === activeLevel) button.setAttribute("aria-current", "step");
+    if (index < highestUnlocked) button.classList.add("is-complete");
+
+    const number = document.createElement("span");
+    number.className = "level-index";
+    number.textContent = index < highestUnlocked ? "✓" : String(index + 1).padStart(2, "0");
+    const info = document.createElement("span");
+    info.className = "level-info";
+    const title = document.createElement("strong");
+    title.textContent = level.title;
+    const subtitle = document.createElement("small");
+    subtitle.textContent = index > highestUnlocked ? "LOCKED" : level.difficulty;
+    info.append(title, subtitle);
+    button.append(number, info);
+    button.addEventListener("click", () => loadLevel(index));
+    levelList.append(button);
+  });
+}
+
+function updateCampaignProgress() {
+  document.querySelector("#progress-count").textContent =
+    `${String(highestUnlocked + 1).padStart(2, "0")} / 05`;
+  document.querySelector("#progress-fill").style.width =
+    `${((highestUnlocked + 1) / levels.length) * 100}%`;
+}
+
+function updateMissionDetails() {
+  const level = levels[activeLevel];
+  document.querySelector("#mission-number").textContent = `MISSION ${String(activeLevel + 1).padStart(2, "0")}`;
+  document.querySelector("#mission-title").textContent = level.title;
+  document.querySelector("#mission-description").textContent = level.description;
+  document.querySelector("#difficulty").textContent = level.difficulty;
+  document.querySelector("#objective-text").textContent = level.objective;
+  document.querySelector("#challenge-text").textContent = level.challenge;
+  document.querySelector("#map-id").textContent = level.id;
+  document.querySelector("#packet-id").textContent = `DC-${String(452 + activeLevel).padStart(4, "0")}`;
+  document.querySelector("#hop-limit").textContent = level.maxHops ? `MAX ${level.maxHops} HOPS` : "NO HOP LIMIT";
+}
+
+function renderLegend() {
+  const items = [
+    ["", "Relay"],
+    ["source", "Source"],
+    ["destination", "Destination"]
+  ];
+  const level = levels[activeLevel];
+  if (level.blockedNodes) items.push(["blocked", "Firewall"]);
+  if (level.requiredNodes) items.push(["required", "Required relay"]);
+
+  mapLegend.replaceChildren();
+  items.forEach(([kind, label]) => {
+    const item = document.createElement("span");
+    item.className = "legend-item";
+    const swatch = document.createElement("span");
+    swatch.className = `legend-swatch ${kind}`.trim();
+    item.append(swatch, document.createTextNode(label));
+    mapLegend.append(item);
+  });
+  if (level.minBandwidth) {
+    const bandwidthKey = document.createElement("span");
+    bandwidthKey.className = "legend-item";
+    bandwidthKey.textContent = `LINK CAPACITY: ${level.minBandwidth}+ REQUIRED`;
+    mapLegend.append(bandwidthKey);
+  }
+  if (level.secureOnly) {
+    const secureKey = document.createElement("span");
+    secureKey.className = "legend-item";
+    secureKey.innerHTML = '<span class="footer-dot"></span> ENCRYPTED ONLY';
+    mapLegend.append(secureKey);
+  }
+}
+
+function renderMap() {
+  const level = levels[activeLevel];
+  nodeById.clear();
+  edgeLayer.replaceChildren();
+  nodeLayer.replaceChildren();
+  level.nodes.forEach(node => nodeById.set(node.id, node));
+
+  level.edges.forEach(edge => {
+    const from = nodeById.get(edge.a);
+    const to = nodeById.get(edge.b);
+    const group = svgElement("g", { class: "edge-group" });
+    const line = svgElement("line", {
+      class: `edge${level.secureOnly && edge.secure ? " is-usable" : ""}`,
+      x1: from.x, y1: from.y, x2: to.x, y2: to.y,
+      "data-edge": `${edge.a}|${edge.b}`
+    });
+    group.append(line);
+
+    const label = level.minBandwidth ? `${edge.bandwidth}u` : level.secureOnly && edge.secure ? "◆" : "";
+    if (label) {
+      const x = (from.x + to.x) / 2;
+      const y = (from.y + to.y) / 2;
+      const background = svgElement("rect", {
+        class: "edge-label-bg", x: x - 16, y: y - 9, width: 32, height: 18, rx: 5
+      });
+      const text = svgElement("text", {
+        class: `edge-label${edge.secure ? " secure" : ""}`, x, y
+      });
+      text.textContent = label;
+      group.append(background, text);
+    }
+    edgeLayer.append(group);
+  });
+
+  level.nodes.forEach(node => {
+    const blocked = nodeIsBlocked(node.id);
+    const group = svgElement("g", {
+      class: "node",
+      transform: `translate(${node.x} ${node.y})`,
+      role: "button",
+      tabindex: blocked ? "-1" : "0",
+      "aria-label": `${node.name}${blocked ? ", firewalled" : ""}`,
+      "data-node": node.id
+    });
+    if (node.type === "source") group.setAttribute("aria-label", "Source, current starting relay");
+    if (node.type === "destination") group.setAttribute("aria-label", "Drop point, destination");
+    if (blocked) group.classList.add("is-blocked");
+    if (node.type === "destination") group.classList.add("is-destination");
+    if (node.type === "required") group.classList.add("is-required");
+    group.append(
+      svgElement("circle", { class: "node-halo", r: 29 }),
+      svgElement("circle", { class: "node-core", r: 19 })
+    );
+    const glyph = node.type === "source" ? "↑" : node.type === "destination" ? "⌖" :
+      blocked ? "×" : node.type === "required" ? "◇" : "·";
+    group.append(makeText("node-glyph", glyph));
+    const name = makeText("node-name", node.name);
+    name.setAttribute("y", "43");
+    group.append(name);
+    if (blocked) {
+      const state = makeText("node-state", "FIREWALL");
+      state.setAttribute("y", "55");
+      group.append(state);
+    } else if (node.type === "required") {
+      const state = makeText("node-state", "REQUIRED");
+      state.setAttribute("y", "55");
+      group.append(state);
+    }
+    group.addEventListener("click", () => selectNode(node.id));
+    group.addEventListener("keydown", event => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        selectNode(node.id);
+      }
+    });
+    nodeLayer.append(group);
+  });
+
+  renderLegend();
+  updateRouteDisplay();
+}
+
+function updateRouteDisplay() {
+  const level = levels[activeLevel];
+  const current = route[route.length - 1];
+  const visited = new Set(route);
+  const routeEdges = new Set(route.slice(1).map((id, index) => {
+    const previous = route[index];
+    return [previous, id].sort().join("|");
+  }));
+  const nextIds = new Set(adjacentNodes(current).filter(id =>
+    !nodeIsBlocked(id) && edgeIsUsable(getEdgeBetween(current, id)) && !visited.has(id)
+  ));
+
+  edgeLayer.querySelectorAll(".edge").forEach(line => {
+    const [a, b] = line.getAttribute("data-edge").split("|");
+    const edge = getEdgeBetween(a, b);
+    line.classList.toggle("is-route", routeEdges.has([a, b].sort().join("|")));
+    line.classList.toggle("is-usable", edgeIsUsable(edge) && !nodeIsBlocked(a) && !nodeIsBlocked(b));
+    line.classList.toggle("is-blocked", !edgeIsUsable(edge) || nodeIsBlocked(a) || nodeIsBlocked(b));
+  });
+
+  nodeLayer.querySelectorAll(".node").forEach(group => {
+    const id = group.getAttribute("data-node");
+    group.classList.toggle("is-current", id === current);
+    group.classList.toggle("is-visited", visited.has(id) && id !== current && id !== "destination");
+    group.classList.toggle("is-next", nextIds.has(id));
+    group.setAttribute("aria-disabled", String(nodeIsBlocked(id) || delivered));
+  });
+
+  document.querySelector("#hop-count").textContent = String(Math.max(0, route.length - 1));
+  document.querySelector("#undo-button").disabled = route.length <= 1 || delivered;
+  document.querySelector("#network-state").textContent = delivered ? "DELIVERY CONFIRMED" : "ROUTE ACTIVE";
+}
+
+function setMessage(message, isError) {
+  gameMessage.textContent = message;
+  gameMessage.classList.toggle("is-error", Boolean(isError));
+}
+
+function selectNode(id) {
+  if (delivered || nodeIsBlocked(id)) {
+    if (nodeIsBlocked(id)) setMessage("Firewall detected. Choose a different relay.", true);
+    return;
+  }
+
+  const current = route[route.length - 1];
+  if (id === current) return;
+  const previousIndex = route.indexOf(id);
+  if (previousIndex !== -1) {
+    route = route.slice(0, previousIndex + 1);
+    setMessage("Route backtracked. Choose the next relay.", false);
+    updateRouteDisplay();
+    return;
+  }
+
+  const edge = getEdgeBetween(current, id);
+  if (!edge) {
+    setMessage("No direct connection. Choose a highlighted connected relay.", true);
+    return;
+  }
+  if (!edgeIsUsable(edge)) {
+    const level = levels[activeLevel];
+    setMessage(level.secureOnly ? "Unsafe link. Classified packets need an encrypted connection." :
+      `Link capacity is too low. Choose a connection rated ${level.minBandwidth}u or higher.`, true);
+    return;
+  }
+  if (levels[activeLevel].maxHops && route.length - 1 >= levels[activeLevel].maxHops) {
+    setMessage("Hop limit reached. Backtrack and find a shorter route.", true);
+    return;
+  }
+
+  route.push(id);
+  setMessage("", false);
+  updateRouteDisplay();
+  if (id === "destination") finishDelivery();
+}
+
+function finishDelivery() {
+  const level = levels[activeLevel];
+  const routeSet = new Set(route);
+  const missingRequired = (level.requiredNodes || []).filter(id => !routeSet.has(id));
+  if (missingRequired.length > 0) {
+    route.pop();
+    updateRouteDisplay();
+    setMessage("The packet needs the cipher relay first. Find a route through it.", true);
+    return;
+  }
+
+  delivered = true;
+  highestUnlocked = Math.max(highestUnlocked, activeLevel + 1);
+  createLevelTabs();
+  updateCampaignProgress();
+  updateRouteDisplay();
+  const isFinal = activeLevel === levels.length - 1;
+  document.querySelector("#delivery-title").textContent = isFinal ? "Campaign complete" : "Packet delivered";
+  document.querySelector("#delivery-copy").textContent = isFinal
+    ? "All five deliveries are secure. Excellent routing, Courier."
+    : `${level.title} complete. Mission ${activeLevel + 2} is now unlocked.`;
+  nextButton.hidden = isFinal;
+  deliveryBanner.hidden = false;
+  setMessage(isFinal ? "G0452 campaign complete." : "Delivery confirmed. Continue when ready.", false);
+}
+
+function loadLevel(index) {
+  if (index < 0 || index >= levels.length || index > highestUnlocked) return;
+  activeLevel = index;
+  route = ["source"];
+  delivered = false;
+  deliveryBanner.hidden = true;
+  setMessage("Choose a connected relay to begin routing.", false);
+  updateMissionDetails();
+  createLevelTabs();
+  updateCampaignProgress();
+  renderMap();
+}
+
+function undoStep() {
+  if (route.length <= 1 || delivered) return;
+  route.pop();
+  setMessage("Last hop removed.", false);
+  updateRouteDisplay();
+}
+
+document.querySelector("#undo-button").addEventListener("click", undoStep);
+document.querySelector("#restart-button").addEventListener("click", () => {
+  route = ["source"];
+  delivered = false;
+  deliveryBanner.hidden = true;
+  setMessage("Route cleared. Choose a connected relay to start again.", false);
+  updateRouteDisplay();
+});
+nextButton.addEventListener("click", () => {
+  if (activeLevel < levels.length - 1 && activeLevel < highestUnlocked) loadLevel(activeLevel + 1);
+});
+document.querySelector("#reset-campaign").addEventListener("click", () => {
+  highestUnlocked = 0;
+  loadLevel(0);
+  setMessage("Campaign reset. Begin again with the first packet.", false);
+});
+
+loadLevel(0);

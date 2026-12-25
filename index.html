@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#08141e">
+    <title>Data Courier - Network Operations</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="game.js" defer></script>
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="Data Courier home">
+          <span class="brand-mark" aria-hidden="true">DC</span>
+          <span>DATA<span class="brand-light">COURIER</span></span>
+        </a>
+        <div class="topbar-status"><span class="live-dot"></span> NETWORK OPERATIONS <span class="topbar-divider">/</span> CAMPAIGN G0452</div>
+        <div class="operator-tag"><span class="operator-icon" aria-hidden="true">✦</span> FIELD OPERATOR</div>
+      </header>
+
+      <section class="intro">
+        <div>
+          <p class="eyebrow"><span class="eyebrow-line"></span> DELIVERY CAMPAIGN <span class="eyebrow-line"></span></p>
+          <h1>Data <span>Courier</span></h1>
+          <p class="intro-copy">Route sensitive packets through the network. Every connection counts.</p>
+        </div>
+        <div class="campaign-progress" aria-live="polite">
+          <div class="progress-label"><span>CAMPAIGN PROGRESS</span><strong id="progress-count">01 / 05</strong></div>
+          <div class="progress-track"><span id="progress-fill"></span></div>
+        </div>
+      </section>
+
+      <section class="level-strip" aria-label="Campaign levels">
+        <div class="level-strip-heading"><span>MISSION SELECT</span><span class="level-strip-hint">Complete a delivery to unlock the next mission</span></div>
+        <nav id="level-list" class="level-list" aria-label="Select a level"></nav>
+      </section>
+
+      <section class="mission-layout">
+        <aside class="mission-panel">
+          <div class="panel-topline"><span id="mission-number">MISSION 01</span><span class="difficulty" id="difficulty">STARTER</span></div>
+          <h2 id="mission-title">First Packet</h2>
+          <p id="mission-description" class="mission-description"></p>
+
+          <div class="objective-card">
+            <div class="objective-icon" aria-hidden="true">◎</div>
+            <div><span class="mini-label">DELIVERY OBJECTIVE</span><strong id="objective-text"></strong></div>
+          </div>
+
+          <div class="challenge-card">
+            <div class="challenge-heading"><span class="challenge-symbol" aria-hidden="true">!</span><span>MISSION CHALLENGE</span></div>
+            <p id="challenge-text"></p>
+          </div>
+
+          <div class="route-stat">
+            <div><span class="mini-label">ROUTE HOPS</span><strong id="hop-count">0</strong></div>
+            <div class="hop-limit" id="hop-limit"></div>
+          </div>
+
+          <div class="mission-controls">
+            <button type="button" class="button button-muted" id="undo-button" disabled><span aria-hidden="true">↶</span> Undo step</button>
+            <button type="button" class="button button-quiet" id="restart-button"><span aria-hidden="true">↻</span> Restart route</button>
+          </div>
+          <p id="game-message" class="game-message" role="status" aria-live="polite"></p>
+        </aside>
+
+        <section class="network-panel" aria-label="Network routing map">
+          <div class="network-toolbar">
+            <div class="network-title"><span class="live-dot"></span><span>LIVE NETWORK MAP</span><span class="map-id" id="map-id">NET-01</span></div>
+            <div class="map-hint"><span class="hint-key">CLICK</span> connected relay to route</div>
+          </div>
+          <div class="map-wrap">
+            <svg id="network-map" viewBox="0 0 960 520" role="img" aria-label="Network map. Choose a connected relay to route the packet.">
+              <defs>
+                <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+                  <path d="M 32 0 L 0 0 0 32" fill="none" stroke="rgba(115, 160, 185, .08)" stroke-width="1"/>
+                </pattern>
+                <filter id="node-glow" x="-100%" y="-100%" width="300%" height="300%">
+                  <feGaussianBlur stdDeviation="5" result="blur"/>
+                  <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+                </filter>
+              </defs>
+              <rect class="map-grid" x="0" y="0" width="960" height="520" rx="8" fill="url(#grid)"/>
+              <g id="edge-layer" aria-hidden="true"></g>
+              <g id="node-layer"></g>
+            </svg>
+          </div>
+          <div class="map-legend" id="map-legend"></div>
+          <div class="network-footer">
+            <span><span class="footer-dot"></span> ENCRYPTED CONNECTION</span>
+            <span id="network-state">ROUTE STANDBY</span>
+            <span>PACKET <strong id="packet-id">DC-0452</strong></span>
+          </div>
+        </section>
+      </section>
+
+      <section id="delivery-banner" class="delivery-banner" aria-live="polite" hidden>
+        <div class="delivery-check" aria-hidden="true">✓</div>
+        <div class="delivery-copy"><strong id="delivery-title">Packet delivered</strong><span id="delivery-copy"></span></div>
+        <button type="button" id="next-button" class="button button-primary">Next mission <span aria-hidden="true">→</span></button>
+      </section>
+
+      <footer class="footer"><span>COURIER PROTOCOL <strong>v1.0</strong></span><span>KEEP THE PACKET MOVING <span class="footer-star" aria-hidden="true">✦</span></span><button type="button" id="reset-campaign" class="reset-button">Reset campaign</button></footer>
+    </main>
+  </body>
+</html>
