@@ -6,6 +6,7 @@ const levels = [
     description: "A routine delivery is waiting. Find a connected route from the source to the destination.",
     objective: "Deliver packet DC-0452",
     challenge: "No special restrictions. Learn to move between directly connected relays.",
+    packetNode: "relay-c",
     nodes: [
       { id: "source", name: "SOURCE", x: 90, y: 260, type: "source" },
       { id: "relay-a", name: "RELAY A", x: 300, y: 150 },
@@ -29,6 +30,7 @@ const levels = [
     description: "A hostile subnet has several tempting shortcuts. Stay off the quarantined relays.",
     objective: "Reach the secure drop point",
     challenge: "Red relays are firewalled and cannot be entered. Route around them.",
+    packetNode: "relay-c",
     blockedNodes: ["relay-b", "relay-e"],
     nodes: [
       { id: "source", name: "SOURCE", x: 90, y: 260, type: "source" },
@@ -53,6 +55,7 @@ const levels = [
     description: "This packet is too large for every connection. Check each link before sending.",
     objective: "Deliver the 4-unit data crate",
     challenge: "Only links rated 4 or higher have enough capacity. Their bandwidth is shown on the map.",
+    packetNode: "relay-c",
     minBandwidth: 4,
     nodes: [
       { id: "source", name: "SOURCE", x: 85, y: 265, type: "source" },
@@ -79,6 +82,7 @@ const levels = [
     description: "The relay is about to go dark. Plot a short route and avoid wasting hops.",
     objective: "Deliver in 4 hops or fewer",
     challenge: "The packet times out after 4 hops. You can still backtrack, but the hop budget is tight.",
+    packetNode: "relay-c",
     maxHops: 4,
     nodes: [
       { id: "source", name: "SOURCE", x: 80, y: 265, type: "source" },
@@ -107,6 +111,7 @@ const levels = [
     description: "The final packet contains classified data. Reach the destination without exposing it.",
     objective: "Route through the cipher relay",
     challenge: "Use only green encrypted links and pass through the cipher relay. Unsecured links are unsafe.",
+    packetNode: "cipher",
     secureOnly: true,
     requiredNodes: ["cipher"],
     nodes: [
@@ -148,6 +153,7 @@ let activeLevel = 0;
 let highestUnlocked = 0;
 let route = [];
 let delivered = false;
+let packetCollected = false;
 let courierTransition = null;
 
 if (!canvasContext) throw new Error("This browser does not support the Data Courier canvas map.");
@@ -229,7 +235,9 @@ function updateMissionDetails() {
   document.querySelector("#mission-description").textContent = level.description;
   document.querySelector("#difficulty").textContent = level.difficulty;
   document.querySelector("#objective-text").textContent = level.objective;
-  document.querySelector("#challenge-text").textContent = level.challenge;
+  const packetNode = level.nodes.find(node => node.id === level.packetNode);
+  document.querySelector("#challenge-text").textContent =
+    `${level.challenge} Pick up the glowing data packet at ${packetNode.name} before delivery.`;
   document.querySelector("#map-id").textContent = level.id;
   document.querySelector("#packet-id").textContent = `DC-${String(452 + activeLevel).padStart(4, "0")}`;
   document.querySelector("#hop-limit").textContent = level.maxHops ? `MAX ${level.maxHops} HOPS` : "NO HOP LIMIT";
@@ -239,7 +247,8 @@ function renderLegend() {
   const items = [
     ["", "Relay"],
     ["source", "Source"],
-    ["destination", "Destination"]
+    ["destination", "Destination"],
+    ["packet", "Data packet"]
   ];
   const level = levels[activeLevel];
   if (level.blockedNodes) items.push(["blocked", "Firewall"]);
@@ -303,7 +312,7 @@ function beginCourierTravel(fromId, toId) {
   };
 }
 
-function drawDataPacket(context, x, y, timestamp) {
+function drawDataPacket(context, x, y, timestamp, tetherFrom) {
   const packetX = Math.max(11, Math.min(networkCanvas.width - 11, x));
   const packetY = Math.max(11, Math.min(networkCanvas.height - 11, y + Math.sin(timestamp / 290 + 1.4) * 1.5));
   const pulse = (Math.sin(timestamp / 240) + 1) / 2;
@@ -323,14 +332,16 @@ function drawDataPacket(context, x, y, timestamp) {
   );
 
   context.save();
-  context.beginPath();
-  context.moveTo(x - 11, y + 1);
-  context.lineTo(packetX - 8, packetY);
-  context.strokeStyle = "rgba(69, 239, 255, .75)";
-  context.lineWidth = 1;
-  context.shadowColor = "#45efff";
-  context.shadowBlur = 7;
-  context.stroke();
+  if (tetherFrom) {
+    context.beginPath();
+    context.moveTo(tetherFrom.x, tetherFrom.y);
+    context.lineTo(packetX - 8, packetY);
+    context.strokeStyle = "rgba(69, 239, 255, .75)";
+    context.lineWidth = 1;
+    context.shadowColor = "#45efff";
+    context.shadowBlur = 7;
+    context.stroke();
+  }
 
   const packetGlow = context.createRadialGradient(packetX, packetY, 1, packetX, packetY, glowRadius);
   packetGlow.addColorStop(0, `rgba(69, 239, 255, ${0.22 + pulse * 0.25})`);
@@ -388,7 +399,7 @@ function drawDataPacket(context, x, y, timestamp) {
   context.restore();
 }
 
-function drawCourierCharacter(context, x, nodeY, timestamp, isTraveling) {
+function drawCourierCharacter(context, x, nodeY, timestamp, isTraveling, hasPacket) {
   const bob = isTraveling ? 0 : Math.sin(timestamp / 430) * 1.7;
   const centerY = nodeY - 42 + bob;
   const headY = centerY - 11;
@@ -533,7 +544,7 @@ function drawCourierCharacter(context, x, nodeY, timestamp, isTraveling) {
   context.lineCap = "round";
   context.stroke();
 
-  drawDataPacket(context, x + 19, centerY + 2, timestamp);
+  if (hasPacket) drawDataPacket(context, x + 19, centerY + 2, timestamp, { x: x + 8, y: centerY + 3 });
 
   context.shadowBlur = 0;
   context.fillStyle = "#9cefff";
@@ -725,12 +736,31 @@ function drawNetworkCanvas(timestamp = performance.now()) {
   const courierPosition = getCourierPosition(timestamp);
   const courierX = Math.max(30, Math.min(networkCanvas.width - 30, courierPosition.x * scaleX));
   const courierY = Math.max(74, Math.min(networkCanvas.height - 20, courierPosition.y * scaleY));
+  if (!packetCollected) {
+    const pickupNode = nodeById.get(level.packetNode);
+    const pickupX = pickupNode.x * scaleX + 20;
+    const pickupY = pickupNode.y * scaleY - 5;
+    if (Math.hypot(courierX - pickupX, courierY - pickupY) <= 28) collectDataPacket();
+    if (!packetCollected) {
+      drawDataPacket(context, pickupX, pickupY, timestamp);
+      context.save();
+      context.fillStyle = "#8ff7ff";
+      context.shadowColor = "#45efff";
+      context.shadowBlur = 7;
+      context.font = "7px 'DM Mono', Consolas, monospace";
+      context.textAlign = "center";
+      context.textBaseline = "bottom";
+      context.fillText("PICKUP", pickupX, pickupY - 13);
+      context.restore();
+    }
+  }
   drawCourierCharacter(
     context,
     courierX,
     courierY,
     timestamp,
-    Boolean(courierTransition)
+    Boolean(courierTransition),
+    packetCollected
   );
 
   const scanY = (timestamp / 18) % (networkCanvas.height + 36) - 18;
@@ -857,13 +887,21 @@ function updateRouteDisplay() {
 
   document.querySelector("#hop-count").textContent = String(Math.max(0, route.length - 1));
   document.querySelector("#undo-button").disabled = route.length <= 1 || delivered;
-  document.querySelector("#network-state").textContent = delivered ? "DELIVERY CONFIRMED" : "ROUTE ACTIVE";
+  document.querySelector("#network-state").textContent = delivered ? "DELIVERY CONFIRMED" :
+    packetCollected ? "PACKET SECURED" : "PICKUP REQUIRED";
   drawNetworkCanvas();
 }
 
 function setMessage(message, isError) {
   gameMessage.textContent = message;
   gameMessage.classList.toggle("is-error", Boolean(isError));
+}
+
+function collectDataPacket() {
+  if (packetCollected) return;
+  packetCollected = true;
+  document.querySelector("#network-state").textContent = "PACKET SECURED";
+  setMessage("Data packet picked up. Deliver it to the drop point.", false);
 }
 
 function moveCourier(direction) {
@@ -946,6 +984,15 @@ function selectNode(id) {
 function finishDelivery() {
   const level = levels[activeLevel];
   const routeSet = new Set(route);
+  if (!packetCollected && routeSet.has(level.packetNode)) collectDataPacket();
+  if (!packetCollected) {
+    route.pop();
+    courierTransition = null;
+    updateRouteDisplay();
+    const packetNode = level.nodes.find(node => node.id === level.packetNode);
+    setMessage(`Pick up the data packet at ${packetNode.name} before delivery.`, true);
+    return;
+  }
   const missingRequired = (level.requiredNodes || []).filter(id => !routeSet.has(id));
   if (missingRequired.length > 0) {
     route.pop();
@@ -974,6 +1021,7 @@ function loadLevel(index) {
   if (index < 0 || index >= levels.length || index > highestUnlocked) return;
   activeLevel = index;
   route = ["source"];
+  packetCollected = false;
   courierTransition = null;
   delivered = false;
   deliveryBanner.hidden = true;
@@ -995,6 +1043,7 @@ function undoStep() {
 document.querySelector("#undo-button").addEventListener("click", undoStep);
 document.querySelector("#restart-button").addEventListener("click", () => {
   route = ["source"];
+  packetCollected = false;
   courierTransition = null;
   delivered = false;
   deliveryBanner.hidden = true;
