@@ -148,6 +148,7 @@ let activeLevel = 0;
 let highestUnlocked = 0;
 let route = [];
 let delivered = false;
+let courierTransition = null;
 
 if (!canvasContext) throw new Error("This browser does not support the Data Courier canvas map.");
 
@@ -267,11 +268,47 @@ function renderLegend() {
   }
 }
 
-function drawCourierCharacter(context, x, nodeY, timestamp) {
-  const bob = Math.sin(timestamp / 260) * 1.2;
+function getCourierPosition(timestamp) {
+  if (!courierTransition) return nodeById.get(route[route.length - 1]);
+
+  const progress = Math.min(1, (timestamp - courierTransition.startedAt) / courierTransition.duration);
+  if (progress >= 1) {
+    const destination = courierTransition.to;
+    courierTransition = null;
+    return destination;
+  }
+
+  const eased = progress * progress * (3 - 2 * progress);
+  const lift = Math.sin(progress * Math.PI) * 9;
+  return {
+    x: courierTransition.from.x + (courierTransition.to.x - courierTransition.from.x) * eased,
+    y: courierTransition.from.y + (courierTransition.to.y - courierTransition.from.y) * eased - lift
+  };
+}
+
+function beginCourierTravel(fromId, toId) {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    courierTransition = null;
+    return;
+  }
+
+  const now = performance.now();
+  const from = getCourierPosition(now) || nodeById.get(fromId);
+  const to = nodeById.get(toId);
+  courierTransition = {
+    from: { x: from.x, y: from.y },
+    to,
+    startedAt: now,
+    duration: 360
+  };
+}
+
+function drawCourierCharacter(context, x, nodeY, timestamp, isTraveling) {
+  const bob = isTraveling ? 0 : Math.sin(timestamp / 430) * 1.7;
   const centerY = nodeY - 42 + bob;
   const headY = centerY - 11;
-  const glowStrength = 0.16 + (Math.sin(timestamp / 340) + 1) * 0.045;
+  const glowStrength = 0.17 + (Math.sin(timestamp / 500) + 1) * 0.06;
+  const orbitAngle = timestamp / 520;
 
   context.save();
 
@@ -282,15 +319,35 @@ function drawCourierCharacter(context, x, nodeY, timestamp) {
   context.fillRect(x - 28, centerY - 28, 56, 56);
 
   context.beginPath();
-  context.setLineDash([2, 3]);
-  context.moveTo(x, centerY + 22);
-  context.lineTo(x, nodeY - 18);
-  context.strokeStyle = "rgba(69, 239, 255, .62)";
-  context.lineWidth = 1.5;
+  context.ellipse(x, centerY, 21, 9, -0.12, 0, Math.PI * 2);
+  context.strokeStyle = "rgba(69, 239, 255, .28)";
+  context.lineWidth = 1;
   context.shadowColor = "#45efff";
   context.shadowBlur = 8;
   context.stroke();
-  context.setLineDash([]);
+  context.beginPath();
+  context.arc(x + Math.cos(orbitAngle) * 21, centerY + Math.sin(orbitAngle) * 9, 2, 0, Math.PI * 2);
+  context.fillStyle = "#b5fbff";
+  context.shadowBlur = 11;
+  context.fill();
+  context.beginPath();
+  context.arc(x + Math.cos(orbitAngle + Math.PI) * 21, centerY + Math.sin(orbitAngle + Math.PI) * 9, 1.5, 0, Math.PI * 2);
+  context.fillStyle = "#ffc96f";
+  context.fill();
+  context.shadowBlur = 0;
+
+  if (!isTraveling) {
+    context.beginPath();
+    context.setLineDash([2, 3]);
+    context.moveTo(x, centerY + 22);
+    context.lineTo(x, nodeY - 18);
+    context.strokeStyle = "rgba(69, 239, 255, .62)";
+    context.lineWidth = 1.5;
+    context.shadowColor = "#45efff";
+    context.shadowBlur = 8;
+    context.stroke();
+    context.setLineDash([]);
+  }
 
   context.beginPath();
   context.moveTo(x - 9, headY + 2);
@@ -312,18 +369,28 @@ function drawCourierCharacter(context, x, nodeY, timestamp) {
   context.lineTo(x + 9, headY - 12);
   context.strokeStyle = "#6effc5";
   context.lineWidth = 1;
+  context.globalAlpha = 0.6 + (Math.sin(timestamp / 150) + 1) * 0.2;
   context.stroke();
   context.beginPath();
   context.arc(x + 9, headY - 13, 1.8, 0, Math.PI * 2);
   context.fillStyle = "#a0ffd4";
   context.fill();
+  context.globalAlpha = 1;
 
-  context.fillStyle = "#45efff";
+  const visor = context.createLinearGradient(x - 6, headY, x + 6, headY);
+  visor.addColorStop(0, "#35cde4");
+  visor.addColorStop(0.5, "#a9ffff");
+  visor.addColorStop(1, "#35cde4");
+  context.fillStyle = visor;
   context.shadowColor = "#45efff";
-  context.shadowBlur = 9;
+  context.shadowBlur = 12;
   context.fillRect(x - 6, headY - 1, 12, 3);
   context.fillStyle = "rgba(215, 255, 255, .9)";
   context.fillRect(x - 4, headY, 3, 1);
+  const scanPhase = (timestamp % 1200) / 1200;
+  const scanOffset = scanPhase < 0.5 ? scanPhase * 22 : (1 - scanPhase) * 22;
+  context.fillStyle = "rgba(255, 255, 255, .95)";
+  context.fillRect(x - 5.5 + scanOffset, headY - 1, 1, 3);
   context.shadowBlur = 0;
 
   context.beginPath();
@@ -347,11 +414,27 @@ function drawCourierCharacter(context, x, nodeY, timestamp) {
   context.lineWidth = 1;
   context.fillRect(x - 14, centerY - 3, 6, 14);
   context.strokeRect(x - 14, centerY - 3, 6, 14);
+  context.fillStyle = "#70f7ff";
+  context.shadowColor = "#45efff";
+  context.shadowBlur = 6;
+  context.fillRect(x - 13, centerY + 1, 4, 1.5);
+  context.fillRect(x - 13, centerY + 5, 4, 1.5);
 
   context.fillStyle = "#ffc96f";
   context.shadowColor = "#ffc96f";
-  context.shadowBlur = 7;
+  context.shadowBlur = 9;
   context.fillRect(x + 2, centerY + 3, 5, 5);
+  context.strokeStyle = "rgba(255, 232, 175, .9)";
+  context.lineWidth = 1;
+  context.strokeRect(x + 2, centerY + 3, 5, 5);
+
+  context.shadowColor = "#5feeff";
+  context.shadowBlur = 6;
+  context.fillStyle = "#9cefff";
+  context.font = "5px 'DM Mono', Consolas, monospace";
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillText("DC", x - 2.5, centerY + 12);
 
   context.beginPath();
   context.moveTo(x - 5, centerY + 17);
@@ -361,7 +444,7 @@ function drawCourierCharacter(context, x, nodeY, timestamp) {
   context.lineTo(x + 6, centerY + 22);
   context.lineTo(x + 1, centerY + 22);
   context.strokeStyle = "#83f6ff";
-  context.lineWidth = 2.4;
+  context.lineWidth = 2.8;
   context.lineCap = "round";
   context.stroke();
 
@@ -370,7 +453,7 @@ function drawCourierCharacter(context, x, nodeY, timestamp) {
   context.font = "7px 'DM Mono', Consolas, monospace";
   context.textAlign = "center";
   context.textBaseline = "bottom";
-  context.fillText("COURIER", x, centerY - 22);
+  context.fillText("COURIER", x, centerY - 23);
   context.restore();
 }
 
@@ -552,8 +635,14 @@ function drawNetworkCanvas(timestamp = performance.now()) {
     context.restore();
   });
 
-  const courierNode = nodeById.get(current);
-  drawCourierCharacter(context, courierNode.x * scaleX, courierNode.y * scaleY, timestamp);
+  const courierPosition = getCourierPosition(timestamp);
+  drawCourierCharacter(
+    context,
+    courierPosition.x * scaleX,
+    courierPosition.y * scaleY,
+    timestamp,
+    Boolean(courierTransition)
+  );
 
   const scanY = (timestamp / 18) % (networkCanvas.height + 36) - 18;
   const scanline = context.createLinearGradient(0, scanY - 18, 0, scanY + 18);
@@ -698,6 +787,7 @@ function selectNode(id) {
   if (id === current) return;
   const previousIndex = route.indexOf(id);
   if (previousIndex !== -1) {
+    beginCourierTravel(current, id);
     route = route.slice(0, previousIndex + 1);
     setMessage("Route backtracked. Choose the next relay.", false);
     updateRouteDisplay();
@@ -720,6 +810,7 @@ function selectNode(id) {
     return;
   }
 
+  beginCourierTravel(current, id);
   route.push(id);
   setMessage("", false);
   updateRouteDisplay();
@@ -732,6 +823,7 @@ function finishDelivery() {
   const missingRequired = (level.requiredNodes || []).filter(id => !routeSet.has(id));
   if (missingRequired.length > 0) {
     route.pop();
+    courierTransition = null;
     updateRouteDisplay();
     setMessage("The packet needs the cipher relay first. Find a route through it.", true);
     return;
@@ -756,6 +848,7 @@ function loadLevel(index) {
   if (index < 0 || index >= levels.length || index > highestUnlocked) return;
   activeLevel = index;
   route = ["source"];
+  courierTransition = null;
   delivered = false;
   deliveryBanner.hidden = true;
   setMessage("Choose a connected relay to begin routing.", false);
@@ -767,6 +860,7 @@ function loadLevel(index) {
 
 function undoStep() {
   if (route.length <= 1 || delivered) return;
+  beginCourierTravel(route[route.length - 1], route[route.length - 2]);
   route.pop();
   setMessage("Last hop removed.", false);
   updateRouteDisplay();
@@ -775,6 +869,7 @@ function undoStep() {
 document.querySelector("#undo-button").addEventListener("click", undoStep);
 document.querySelector("#restart-button").addEventListener("click", () => {
   route = ["source"];
+  courierTransition = null;
   delivered = false;
   deliveryBanner.hidden = true;
   setMessage("Route cleared. Choose a connected relay to start again.", false);
@@ -810,7 +905,7 @@ loadLevel(0);
 if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
   let lastAnimationDraw = 0;
   const animateNetwork = timestamp => {
-    if (timestamp - lastAnimationDraw >= 50) {
+    if (timestamp - lastAnimationDraw >= 16) {
       drawNetworkCanvas(timestamp);
       lastAnimationDraw = timestamp;
     }
