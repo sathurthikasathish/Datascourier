@@ -3,9 +3,9 @@ const levels = [
     id: "NET-01",
     title: "First Packet",
     difficulty: "STARTER",
-    description: "A routine delivery is waiting. Find a connected route from the source to the destination.",
+    description: "Use the guided route from the source through Relay A to the packet at Relay C. Continue through Relay D to the delivery zone.",
     objective: "Deliver packet DC-0452",
-    challenge: "No special restrictions. Learn to move between directly connected relays.",
+    challenge: "Click a connected relay or use arrow/WASD controls. Gold links show the suggested route.",
     packetNode: "relay-c",
     guidedPath: ["source", "relay-a", "relay-c", "relay-d", "destination"],
     nodes: [
@@ -1107,13 +1107,18 @@ function finishDelivery() {
   updateCampaignProgress();
   updateRouteDisplay();
   const isFinal = activeLevel === levels.length - 1;
-  document.querySelector("#delivery-title").textContent = isFinal ? "Campaign complete" : "Packet delivered";
+  const isFirstLevel = activeLevel === 0;
+  document.querySelector("#delivery-title").textContent = isFinal ? "Campaign complete" :
+    isFirstLevel ? "Level 1 complete" : "Packet delivered";
   document.querySelector("#delivery-copy").textContent = isFinal
     ? "All five deliveries are secure. Excellent routing, Courier."
+    : isFirstLevel
+      ? "Great work! Packet DC-0452 is delivered, and Level 2 is now unlocked."
     : `${level.title} complete. Mission ${activeLevel + 2} is now unlocked.`;
   nextButton.hidden = isFinal;
   deliveryBanner.hidden = false;
-  setMessage(isFinal ? "G0452 campaign complete." : "Delivery confirmed. Continue when ready.", false);
+  setMessage(isFinal ? "G0452 campaign complete." :
+    isFirstLevel ? "Level 1 complete. Excellent work, Courier!" : "Delivery confirmed. Continue when ready.", false);
 }
 
 function loadLevel(index) {
