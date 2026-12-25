@@ -8,6 +8,7 @@ const levels = [
     challenge: "Click a connected relay or use arrow/WASD controls. Gold links show the suggested route.",
     packetNode: "relay-c",
     guidedPath: ["source", "relay-a", "relay-c", "relay-d", "destination"],
+    checkpointNodes: ["relay-a", "relay-d"],
     nodes: [
       { id: "source", name: "SOURCE", x: 90, y: 260, type: "source" },
       { id: "relay-a", name: "RELAY A", x: 300, y: 150 },
@@ -32,6 +33,7 @@ const levels = [
     objective: "Reach the secure drop point",
     challenge: "Red relays are firewalled and cannot be entered. Route around them.",
     packetNode: "relay-c",
+    checkpointNodes: ["relay-a", "relay-d"],
     blockedNodes: ["relay-b", "relay-e"],
     nodes: [
       { id: "source", name: "SOURCE", x: 90, y: 260, type: "source" },
@@ -57,6 +59,7 @@ const levels = [
     objective: "Deliver the 4-unit data crate",
     challenge: "Only links rated 4 or higher have enough capacity. Their bandwidth is shown on the map.",
     packetNode: "relay-c",
+    checkpointNodes: ["relay-a", "relay-f"],
     minBandwidth: 4,
     nodes: [
       { id: "source", name: "SOURCE", x: 85, y: 265, type: "source" },
@@ -84,6 +87,7 @@ const levels = [
     objective: "Deliver in 4 hops or fewer",
     challenge: "The packet times out after 4 hops. You can still backtrack, but the hop budget is tight.",
     packetNode: "relay-c",
+    checkpointNodes: ["relay-c", "relay-f"],
     maxHops: 4,
     nodes: [
       { id: "source", name: "SOURCE", x: 80, y: 265, type: "source" },
@@ -113,6 +117,7 @@ const levels = [
     objective: "Route through the cipher relay",
     challenge: "Use only green encrypted links and pass through the cipher relay. Unsecured links are unsafe.",
     packetNode: "cipher",
+    checkpointNodes: ["relay-a", "relay-f"],
     secureOnly: true,
     requiredNodes: ["cipher"],
     nodes: [
@@ -259,6 +264,7 @@ function renderLegend() {
     ["packet", "Data packet"]
   ];
   const level = levels[activeLevel];
+  if (level.checkpointNodes) items.push(["checkpoint", "Delivery checkpoint"]);
   if (level.guidedPath) items.push(["guide", "Guided path"]);
   if (level.blockedNodes) items.push(["blocked", "Firewall"]);
   if (level.requiredNodes) items.push(["required", "Required relay"]);
@@ -718,6 +724,7 @@ function drawNetworkCanvas(timestamp = performance.now()) {
     const x = node.x * scaleX;
     const y = node.y * scaleY;
     const blocked = nodeIsBlocked(node.id);
+    const isCheckpoint = (level.checkpointNodes || []).includes(node.id);
     const isCurrent = node.id === current;
     const isVisited = visited.has(node.id) && !isCurrent && node.id !== "destination";
     const isDestination = node.type === "destination";
@@ -725,17 +732,21 @@ function drawNetworkCanvas(timestamp = performance.now()) {
     const isNext = usableNext.has(node.id);
     const haloColor = blocked ? "rgba(255, 101, 126, .42)" :
       isDestination ? "rgba(168, 151, 231, .48)" :
+      isCheckpoint ? "rgba(199, 140, 255, .52)" :
       isVisited ? "rgba(103, 255, 177, .55)" :
       isRequired ? "rgba(255, 201, 111, .55)" : "rgba(69, 239, 255, .42)";
     const coreColor = blocked ? "#442d33" :
       isDestination ? "#302b48" : isCurrent ? "#22515a" :
+      isCheckpoint ? "#30243d" :
       isVisited ? "#174437" : "#142a36";
     const strokeColor = blocked ? "#ff657e" :
       isDestination ? "#a897e7" : isCurrent ? "#75e9ea" :
+      isCheckpoint ? "#c78cff" :
       isVisited ? "#67ffb1" : isRequired ? "#ffc96f" :
       isNext ? "#45efff" : "#54707d";
     const glyphColor = blocked ? "#ff657e" :
       isDestination ? "#c4b8ff" : isCurrent ? "#d6ffff" :
+      isCheckpoint ? "#e5c7ff" :
       isVisited ? "#67ffb1" : "#a6bac2";
 
     context.save();
@@ -745,7 +756,7 @@ function drawNetworkCanvas(timestamp = performance.now()) {
     context.strokeStyle = haloColor;
     context.lineWidth = isCurrent ? 2 : 1;
     context.shadowColor = strokeColor;
-    context.shadowBlur = isCurrent || isNext || isRequired ? 16 : 8;
+    context.shadowBlur = isCurrent || isNext || isRequired || isCheckpoint ? 16 : 8;
     context.fill();
     context.stroke();
 
@@ -762,17 +773,17 @@ function drawNetworkCanvas(timestamp = performance.now()) {
     context.textAlign = "center";
     context.textBaseline = "middle";
     const glyph = node.type === "source" ? "↑" : isDestination ? "⌖" :
-      blocked ? "×" : isRequired ? "◇" : "·";
+      blocked ? "×" : isRequired ? "◇" : isCheckpoint ? "◆" : "·";
     context.fillText(glyph, x, y);
 
     context.fillStyle = "#a9bac1";
     context.font = "9px 'DM Mono', Consolas, monospace";
     context.textBaseline = "top";
     context.fillText(node.name, x, y + 29);
-    if (blocked || isRequired) {
-      context.fillStyle = blocked ? "#ff8b99" : "#ffc96f";
+    if (blocked || isRequired || isCheckpoint) {
+      context.fillStyle = blocked ? "#ff8b99" : isCheckpoint ? "#d6aaff" : "#ffc96f";
       context.font = "8px 'DM Mono', Consolas, monospace";
-      context.fillText(blocked ? "FIREWALL" : "REQUIRED", x, y + 41);
+      context.fillText(blocked ? "FIREWALL" : isRequired ? "REQUIRED" : "CHECKPOINT", x, y + 41);
     }
     context.restore();
 
@@ -876,12 +887,13 @@ function renderMap() {
 
   level.nodes.forEach(node => {
     const blocked = nodeIsBlocked(node.id);
+    const isCheckpoint = (level.checkpointNodes || []).includes(node.id);
     const group = svgElement("g", {
       class: "node",
       transform: `translate(${node.x} ${node.y})`,
       role: "button",
       tabindex: blocked ? "-1" : "0",
-      "aria-label": `${node.name}${blocked ? ", firewalled" : ""}`,
+      "aria-label": `${node.name}${blocked ? ", firewalled" : ""}${isCheckpoint ? ", delivery checkpoint" : ""}`,
       "data-node": node.id
     });
     if (node.type === "source") group.setAttribute("aria-label", "Source, current starting relay");
@@ -894,7 +906,7 @@ function renderMap() {
       svgElement("circle", { class: "node-core", r: 19 })
     );
     const glyph = node.type === "source" ? "↑" : node.type === "destination" ? "⌖" :
-      blocked ? "×" : node.type === "required" ? "◇" : "·";
+      blocked ? "×" : node.type === "required" ? "◇" : isCheckpoint ? "◆" : "·";
     group.append(makeText("node-glyph", glyph));
     const name = makeText("node-name", node.name);
     name.setAttribute("y", "43");
@@ -905,6 +917,10 @@ function renderMap() {
       group.append(state);
     } else if (node.type === "required") {
       const state = makeText("node-state", "REQUIRED");
+      state.setAttribute("y", "55");
+      group.append(state);
+    } else if (isCheckpoint) {
+      const state = makeText("node-state", "CHECKPOINT");
       state.setAttribute("y", "55");
       group.append(state);
     }

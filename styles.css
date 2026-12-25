@@ -149,6 +149,7 @@ h1 span { color: var(--cyan); }
 .legend-swatch.destination { border-color: #a897e7; background: #302b48; }
 .legend-swatch.delivery-zone { border-color: var(--green); background: rgba(112, 224, 160, .24); box-shadow: 0 0 8px rgba(112, 224, 160, .5); }
 .legend-swatch.guide { border-color: var(--amber); background: rgba(240, 191, 114, .24); box-shadow: 0 0 8px rgba(240, 191, 114, .5); }
+.legend-swatch.checkpoint { border-color: #c78cff; background: rgba(199, 140, 255, .24); box-shadow: 0 0 8px rgba(199, 140, 255, .5); }
 .legend-swatch.blocked { border-color: var(--red); background: #442d33; }
 .legend-swatch.required { border-color: var(--amber); }
 .legend-swatch.packet { border-color: var(--cyan); background: rgba(69, 239, 255, .18); box-shadow: 0 0 9px rgba(69, 239, 255, .65); }
