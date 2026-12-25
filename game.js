@@ -191,11 +191,12 @@ function createLevelTabs() {
     button.disabled = index > highestUnlocked;
     button.setAttribute("aria-label", `Level ${index + 1}: ${level.title}${button.disabled ? ", locked" : ""}`);
     if (index === activeLevel) button.setAttribute("aria-current", "step");
-    if (index < highestUnlocked) button.classList.add("is-complete");
+    if (index < highestUnlocked || (delivered && index === activeLevel)) button.classList.add("is-complete");
 
     const number = document.createElement("span");
     number.className = "level-index";
-    number.textContent = index < highestUnlocked ? "✓" : String(index + 1).padStart(2, "0");
+    number.textContent = index < highestUnlocked || (delivered && index === activeLevel)
+      ? "✓" : String(index + 1).padStart(2, "0");
     const info = document.createElement("span");
     info.className = "level-info";
     const title = document.createElement("strong");
@@ -432,7 +433,7 @@ function finishDelivery() {
   }
 
   delivered = true;
-  highestUnlocked = Math.max(highestUnlocked, activeLevel + 1);
+  highestUnlocked = Math.min(levels.length - 1, Math.max(highestUnlocked, activeLevel + 1));
   createLevelTabs();
   updateCampaignProgress();
   updateRouteDisplay();
