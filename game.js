@@ -303,6 +303,68 @@ function beginCourierTravel(fromId, toId) {
   };
 }
 
+function drawDataPacket(context, x, y, timestamp) {
+  const packetX = Math.max(11, Math.min(networkCanvas.width - 11, x));
+  const packetY = Math.max(11, Math.min(networkCanvas.height - 11, y + Math.sin(timestamp / 290 + 1.4) * 1.5));
+
+  context.save();
+  context.beginPath();
+  context.moveTo(x - 11, y + 1);
+  context.lineTo(packetX - 8, packetY);
+  context.strokeStyle = "rgba(69, 239, 255, .75)";
+  context.lineWidth = 1;
+  context.shadowColor = "#45efff";
+  context.shadowBlur = 7;
+  context.stroke();
+
+  const packetGlow = context.createRadialGradient(packetX, packetY, 1, packetX, packetY, 17);
+  packetGlow.addColorStop(0, "rgba(69, 239, 255, .3)");
+  packetGlow.addColorStop(1, "rgba(69, 239, 255, 0)");
+  context.fillStyle = packetGlow;
+  context.fillRect(packetX - 17, packetY - 17, 34, 34);
+
+  context.beginPath();
+  context.moveTo(packetX - 9, packetY - 6);
+  context.lineTo(packetX + 4, packetY - 6);
+  context.lineTo(packetX + 9, packetY - 2);
+  context.lineTo(packetX + 9, packetY + 5);
+  context.lineTo(packetX + 5, packetY + 9);
+  context.lineTo(packetX - 7, packetY + 8);
+  context.lineTo(packetX - 10, packetY + 4);
+  context.closePath();
+  context.fillStyle = "#0a2638";
+  context.strokeStyle = "#6af5ff";
+  context.lineWidth = 1.4;
+  context.shadowColor = "#45efff";
+  context.shadowBlur = 12;
+  context.fill();
+  context.stroke();
+
+  context.beginPath();
+  context.moveTo(packetX - 9, packetY - 6);
+  context.lineTo(packetX - 2, packetY - 2);
+  context.lineTo(packetX + 9, packetY - 2);
+  context.strokeStyle = "rgba(160, 255, 255, .9)";
+  context.lineWidth = 1;
+  context.stroke();
+  context.beginPath();
+  context.moveTo(packetX - 2, packetY - 2);
+  context.lineTo(packetX - 2, packetY + 8);
+  context.stroke();
+
+  context.shadowBlur = 5;
+  context.fillStyle = "#9effff";
+  context.fillRect(packetX - 7, packetY + 1, 1.5, 4);
+  context.fillRect(packetX - 4, packetY - 1, 1.5, 6);
+  context.fillRect(packetX - 1, packetY + 1, 1.5, 4);
+  context.fillStyle = "#ffc96f";
+  context.shadowColor = "#ffc96f";
+  context.beginPath();
+  context.arc(packetX + 5, packetY + 4, 1.5, 0, Math.PI * 2);
+  context.fill();
+  context.restore();
+}
+
 function drawCourierCharacter(context, x, nodeY, timestamp, isTraveling) {
   const bob = isTraveling ? 0 : Math.sin(timestamp / 430) * 1.7;
   const centerY = nodeY - 42 + bob;
@@ -447,6 +509,8 @@ function drawCourierCharacter(context, x, nodeY, timestamp, isTraveling) {
   context.lineWidth = 2.8;
   context.lineCap = "round";
   context.stroke();
+
+  drawDataPacket(context, x + 19, centerY + 2, timestamp);
 
   context.shadowBlur = 0;
   context.fillStyle = "#9cefff";
