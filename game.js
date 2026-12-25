@@ -636,10 +636,12 @@ function drawNetworkCanvas(timestamp = performance.now()) {
   });
 
   const courierPosition = getCourierPosition(timestamp);
+  const courierX = Math.max(30, Math.min(networkCanvas.width - 30, courierPosition.x * scaleX));
+  const courierY = Math.max(74, Math.min(networkCanvas.height - 20, courierPosition.y * scaleY));
   drawCourierCharacter(
     context,
-    courierPosition.x * scaleX,
-    courierPosition.y * scaleY,
+    courierX,
+    courierY,
     timestamp,
     Boolean(courierTransition)
   );
@@ -938,9 +940,20 @@ networkCanvas.addEventListener("click", event => {
 });
 
 networkCanvas.addEventListener("keydown", event => {
-  if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
+  const movementDirections = {
+    ArrowUp: "ArrowUp",
+    ArrowDown: "ArrowDown",
+    ArrowLeft: "ArrowLeft",
+    ArrowRight: "ArrowRight",
+    KeyW: "ArrowUp",
+    KeyS: "ArrowDown",
+    KeyA: "ArrowLeft",
+    KeyD: "ArrowRight"
+  };
+  const direction = movementDirections[event.code];
+  if (!direction) return;
   event.preventDefault();
-  moveCourier(event.key);
+  moveCourier(direction);
 });
 
 loadLevel(0);
