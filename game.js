@@ -183,13 +183,16 @@ const canvasContext = networkCanvas.getContext("2d");
 const mapLegend = document.querySelector("#map-legend");
 const gameMessage = document.querySelector("#game-message");
 const deliveryBanner = document.querySelector("#delivery-banner");
+const deliveryCheck = document.querySelector("#delivery-check");
 const nextButton = document.querySelector("#next-button");
+const restartLevelButton = document.querySelector("#restart-level-button");
 const nodeById = new Map();
 const deliveryZoneRadius = 36;
 let activeLevel = 0;
 let highestUnlocked = 0;
 let route = [];
 let delivered = false;
+let missionFailed = false;
 let packetCollected = false;
 let courierTransition = null;
 let collisionNodeId = null;
@@ -201,6 +204,10 @@ const scoreAwards = new Set();
 let campaignScore = 0;
 let missionStartedAt = performance.now();
 let missionStoppedAt = null;
+
+function missionIsEnded() {
+  return delivered || missionFailed;
+}
 
 if (!canvasContext) throw new Error("This browser does not support the Data Courier canvas map.");
 
@@ -358,7 +365,7 @@ function renderNetworkSwitches() {
     button.className = "button button-muted network-switch";
     button.setAttribute("aria-label", `${networkSwitch.label}: ${activeState.label}. Toggle path.`);
     button.setAttribute("aria-pressed", String(activeValue !== networkSwitch.initialState));
-    button.disabled = delivered;
+    button.disabled = missionIsEnded();
 
     const label = document.createElement("span");
     label.textContent = networkSwitch.label;
@@ -924,14 +931,16 @@ function drawNetworkCanvas(timestamp = performance.now()) {
   const courierPosition = getCourierPosition(timestamp);
   const courierX = Math.max(30, Math.min(networkCanvas.width - 30, courierPosition.x * scaleX));
   const courierY = Math.max(74, Math.min(networkCanvas.height - 20, courierPosition.y * scaleY));
-  (level.checkpointNodes || []).forEach(id => {
-    const checkpoint = nodeById.get(id);
-    if (!reachedCheckpoints.has(id) &&
-        Math.hypot(courierX - checkpoint.x * scaleX, courierY - checkpoint.y * scaleY) <= 28) {
-      registerCheckpoint(checkpoint);
-    }
-  });
-  if (!packetCollected) {
+  if (!missionIsEnded()) {
+    (level.checkpointNodes || []).forEach(id => {
+      const checkpoint = nodeById.get(id);
+      if (!reachedCheckpoints.has(id) &&
+          Math.hypot(courierX - checkpoint.x * scaleX, courierY - checkpoint.y * scaleY) <= 28) {
+        registerCheckpoint(checkpoint);
+      }
+    });
+  }
+  if (!missionIsEnded() && !packetCollected) {
     const pickupNode = nodeById.get(level.packetNode);
     const pickupX = pickupNode.x * scaleX + 20;
     const pickupY = pickupNode.y * scaleY - 5;
@@ -957,7 +966,7 @@ function drawNetworkCanvas(timestamp = performance.now()) {
     Boolean(courierTransition),
     packetCollected
   );
-  if (!delivered && route[route.length - 1] === "destination" &&
+  if (!missionIsEnded() && route[route.length - 1] === "destination" &&
       Math.hypot(courierX - deliveryX, courierY - deliveryY) <= deliveryZoneRadius) {
     finishDelivery();
   }
@@ -1086,7 +1095,7 @@ function updateRouteDisplay() {
     group.classList.toggle("is-current", id === current);
     group.classList.toggle("is-visited", visited.has(id) && id !== current && id !== "destination");
     group.classList.toggle("is-next", nextIds.has(id));
-    group.setAttribute("aria-disabled", String(nodeIsBlocked(id) || delivered));
+    group.setAttribute("aria-disabled", String(nodeIsBlocked(id) || missionIsEnded()));
     if ((level.checkpointNodes || []).includes(id)) {
       const node = nodeById.get(id);
       group.setAttribute("aria-label",
@@ -1095,14 +1104,17 @@ function updateRouteDisplay() {
   });
 
   document.querySelectorAll("#switch-controls button").forEach(button => {
-    button.disabled = delivered;
+    button.disabled = missionIsEnded();
   });
   document.querySelector("#hop-count").textContent = String(Math.max(0, route.length - 1));
-  document.querySelector("#undo-button").disabled = route.length <= 1 || delivered;
+  document.querySelector("#undo-button").disabled = route.length <= 1 || missionIsEnded();
+  document.querySelector("#restart-button").disabled = missionIsEnded();
+  document.querySelector("#abandon-mission").disabled = missionIsEnded();
   const remainingHops = level.maxHops ? Math.max(0, level.maxHops - (route.length - 1)) : null;
   document.querySelector("#remaining-resources").textContent = remainingHops === null
     ? "UNLIMITED" : `${remainingHops} ${remainingHops === 1 ? "HOP" : "HOPS"}`;
-  document.querySelector("#network-state").textContent = delivered ? "DELIVERY CONFIRMED" :
+  document.querySelector("#network-state").textContent = missionFailed ? "MISSION ABANDONED" :
+    delivered ? "DELIVERY CONFIRMED" :
     packetCollected ? "PACKET SECURED" : "PICKUP REQUIRED";
   drawNetworkCanvas();
 }
@@ -1156,7 +1168,7 @@ function registerCheckpoint(node) {
 }
 
 function toggleNetworkSwitch(id) {
-  if (delivered) return;
+  if (missionIsEnded()) return;
   const level = levels[activeLevel];
   const networkSwitch = (level.switches || []).find(item => item.id === id);
   if (!networkSwitch) return;
@@ -1179,7 +1191,7 @@ function toggleNetworkSwitch(id) {
   switchStates.set(id, nextState.value);
   renderNetworkSwitches();
   updateRouteDisplay();
-  if (!delivered) {
+  if (!missionIsEnded()) {
     setMessage(`${networkSwitch.label} switched to ${nextState.label}. Network paths updated.`, false);
   }
 }
@@ -1208,7 +1220,7 @@ function getGuidedHint() {
 }
 
 function moveCourier(direction) {
-  if (delivered) return;
+  if (missionIsEnded()) return;
 
   const vectors = {
     ArrowUp: { x: 0, y: -1, label: "up" },
@@ -1256,7 +1268,7 @@ function moveCourier(direction) {
 }
 
 function selectNode(id) {
-  if (delivered) return;
+  if (missionIsEnded()) return;
   if (nodeIsBlocked(id)) {
     registerFirewallCollision(id);
     return;
@@ -1302,6 +1314,7 @@ function selectNode(id) {
 }
 
 function finishDelivery() {
+  if (missionIsEnded()) return;
   const level = levels[activeLevel];
   const routeSet = new Set(route);
   if (!packetCollected && routeSet.has(level.packetNode)) collectDataPacket();
@@ -1323,6 +1336,7 @@ function finishDelivery() {
   }
 
   delivered = true;
+  missionFailed = false;
   missionStoppedAt = performance.now();
   updateMissionTimer();
   const deliveryAwardKey = `delivery:${activeLevel}`;
@@ -1337,17 +1351,39 @@ function finishDelivery() {
   updateRouteDisplay();
   const isFinal = activeLevel === levels.length - 1;
   const isFirstLevel = activeLevel === 0;
-  document.querySelector("#delivery-title").textContent = isFinal ? "Campaign complete" :
-    isFirstLevel ? "Level 1 complete" : "Packet delivered";
+  document.querySelector("#delivery-title").textContent = isFinal
+    ? "Campaign complete" : `Level ${activeLevel + 1} complete`;
   document.querySelector("#delivery-copy").textContent = isFinal
     ? "All five deliveries are secure. Excellent routing, Courier."
     : isFirstLevel
       ? "Great work! Packet DC-0452 is delivered, and Level 2 is now unlocked."
     : `${level.title} complete. Mission ${activeLevel + 2} is now unlocked.`;
   nextButton.hidden = isFinal;
+  deliveryBanner.classList.remove("is-loss");
+  deliveryCheck.textContent = "✓";
   deliveryBanner.hidden = false;
   setMessage(isFinal ? "G0452 campaign complete." :
     isFirstLevel ? "Level 1 complete. Excellent work, Courier!" : "Delivery confirmed. Continue when ready.", false);
+  (isFinal ? restartLevelButton : nextButton).focus();
+}
+
+function abandonMission() {
+  if (missionIsEnded()) return;
+  missionFailed = true;
+  courierTransition = null;
+  missionStoppedAt = performance.now();
+  updateMissionTimer();
+  const level = levels[activeLevel];
+  deliveryBanner.classList.add("is-loss");
+  deliveryCheck.textContent = "×";
+  document.querySelector("#delivery-title").textContent = "Mission abandoned";
+  document.querySelector("#delivery-copy").textContent =
+    `${level.title} has ended. Campaign progress is preserved. Restart this level to try again.`;
+  nextButton.hidden = true;
+  deliveryBanner.hidden = false;
+  updateRouteDisplay();
+  setMessage("Mission abandoned. Restart this level to retry.", true);
+  restartLevelButton.focus();
 }
 
 function loadLevel(index) {
@@ -1362,6 +1398,9 @@ function loadLevel(index) {
   reachedCheckpoints.clear();
   checkpointAnimations.clear();
   delivered = false;
+  missionFailed = false;
+  deliveryBanner.classList.remove("is-loss");
+  deliveryCheck.textContent = "✓";
   deliveryBanner.hidden = true;
   resetNetworkSwitches();
   setMessage(getGuidedHint() || "Choose a connected relay to begin routing.", false);
@@ -1373,7 +1412,7 @@ function loadLevel(index) {
 }
 
 function undoStep() {
-  if (route.length <= 1 || delivered) return;
+  if (route.length <= 1 || missionIsEnded()) return;
   beginCourierTravel(route[route.length - 1], route[route.length - 2]);
   route.pop();
   setMessage("Last hop removed.", false);
@@ -1382,6 +1421,7 @@ function undoStep() {
 
 document.querySelector("#undo-button").addEventListener("click", undoStep);
 document.querySelector("#restart-button").addEventListener("click", () => {
+  if (missionIsEnded()) return;
   route = ["source"];
   packetCollected = false;
   courierTransition = null;
@@ -1395,8 +1435,32 @@ document.querySelector("#restart-button").addEventListener("click", () => {
   updateCheckpointProgress();
   updateRouteDisplay();
 });
+document.querySelector("#abandon-mission").addEventListener("click", abandonMission);
+deliveryBanner.addEventListener("keydown", event => {
+  if (event.key !== "Tab") return;
+  const buttons = [...deliveryBanner.querySelectorAll("button:not([hidden]):not(:disabled)")];
+  const firstButton = buttons[0];
+  const lastButton = buttons[buttons.length - 1];
+  if (!deliveryBanner.contains(document.activeElement)) {
+    event.preventDefault();
+    firstButton.focus();
+  } else if (event.shiftKey && document.activeElement === firstButton) {
+    event.preventDefault();
+    lastButton.focus();
+  } else if (!event.shiftKey && document.activeElement === lastButton) {
+    event.preventDefault();
+    firstButton.focus();
+  }
+});
+restartLevelButton.addEventListener("click", () => {
+  loadLevel(activeLevel);
+  networkCanvas.focus();
+});
 nextButton.addEventListener("click", () => {
-  if (activeLevel < levels.length - 1 && activeLevel < highestUnlocked) loadLevel(activeLevel + 1);
+  if (activeLevel < levels.length - 1 && activeLevel < highestUnlocked) {
+    loadLevel(activeLevel + 1);
+    networkCanvas.focus();
+  }
 });
 document.querySelector("#reset-campaign").addEventListener("click", () => {
   highestUnlocked = 0;
