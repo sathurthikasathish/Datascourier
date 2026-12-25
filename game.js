@@ -624,6 +624,8 @@ function drawNetworkCanvas(timestamp = performance.now()) {
     const key = [edge.a, edge.b].sort().join("|");
     const blocked = !edgeIsUsable(edge) || nodeIsBlocked(edge.a) || nodeIsBlocked(edge.b);
     const onRoute = routeEdges.has(key);
+    const glowPhase = (timestamp / 640 + edgeIndex * 0.23) % 1;
+    const glowPulse = (Math.sin(glowPhase * Math.PI * 2) + 1) / 2;
 
     context.save();
     context.beginPath();
@@ -631,14 +633,14 @@ function drawNetworkCanvas(timestamp = performance.now()) {
     context.lineTo(toX, toY);
     context.lineWidth = onRoute ? 3 : 2;
     context.strokeStyle = onRoute ? "#67ffb1" : blocked ? "#754b55" : "#38bdca";
-    context.globalAlpha = onRoute || !blocked ? 0.82 : 0.48;
+    context.globalAlpha = onRoute ? 0.9 : blocked ? 0.48 : 0.62 + glowPulse * 0.2;
     context.shadowColor = onRoute ? "#67ffb1" : blocked ? "#ff657e" : "#45efff";
-    context.shadowBlur = onRoute ? 13 : blocked ? 3 : 7;
+    context.shadowBlur = onRoute ? 15 : blocked ? 3 : 5 + glowPulse * 6;
     if (blocked) context.setLineDash([5, 6]);
     context.stroke();
     context.restore();
 
-    const carriesSignal = !blocked && (onRoute || edge.a === current || edge.b === current);
+    const carriesSignal = !blocked;
     if (carriesSignal) {
       let pulseFromX = fromX;
       let pulseFromY = fromY;
@@ -661,7 +663,7 @@ function drawNetworkCanvas(timestamp = performance.now()) {
         pulseToY = fromY;
       }
 
-      const progress = (timestamp / 1150 + edgeIndex * 0.27) % 1;
+      const progress = (timestamp / (onRoute ? 900 : 1350) + edgeIndex * 0.27) % 1;
       const pulseX = pulseFromX + (pulseToX - pulseFromX) * progress;
       const pulseY = pulseFromY + (pulseToY - pulseFromY) * progress;
       context.save();
