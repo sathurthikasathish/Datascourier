@@ -31,7 +31,7 @@ const levels = [
     difficulty: "FIREWALLS",
     description: "Three quarantined relays divide this subnet into upper and lower corridors. Reach Relay C to secure the packet, then find a safe route to the drop point.",
     objective: "Secure the packet and cross the firewall net",
-    challenge: "Toggle the north switch to choose the upper bypass or packet ramp. The south switch changes the lower exit to a cross-link. Secure the packet at Relay C before delivery.",
+    challenge: "Route through Relay A to Relay D, then switch NORTH ROUTE to PACKET RAMP to reach the packet at Relay C. Follow Relay F to the lower exit, or use the SOUTH ROUTE cross-link.",
     packetNode: "relay-c",
     checkpointNodes: ["relay-a", "relay-i"],
     blockedNodes: ["relay-b", "relay-e", "relay-h"],
@@ -69,7 +69,7 @@ const levels = [
       { id: "destination", name: "DROP POINT", x: 890, y: 260, type: "destination" }
     ],
     edges: [
-      { a: "source", b: "relay-a" }, { a: "source", b: "relay-b" }, { a: "source", b: "relay-c" },
+      { a: "source", b: "relay-a" }, { a: "source", b: "relay-b" },
       { a: "relay-a", b: "relay-d" }, { a: "relay-b", b: "relay-e" }, { a: "relay-c", b: "relay-f" },
       { a: "relay-d", b: "relay-e" }, { a: "relay-e", b: "relay-f" },
       { a: "relay-d", b: "relay-g", switchId: "north", switchState: "bypass" },
@@ -283,7 +283,13 @@ function updateCampaignProgress() {
 }
 
 function updateScore() {
-  document.querySelector("#score-count").textContent = campaignScore.toLocaleString();
+  const scoreDisplay = document.querySelector("#score-count");
+  const score = campaignScore.toLocaleString();
+  if (scoreDisplay.textContent === score) return;
+  scoreDisplay.textContent = score;
+  scoreDisplay.classList.remove("is-awarding");
+  void scoreDisplay.offsetWidth;
+  scoreDisplay.classList.add("is-awarding");
 }
 
 function updateMissionTimer() {
@@ -1205,18 +1211,58 @@ function collectDataPacket() {
 
 function getGuidedHint() {
   const level = levels[activeLevel];
-  if (!level.guidedPath) return "";
-
   const currentId = route[route.length - 1];
-  const guideIndex = level.guidedPath.indexOf(currentId);
-  if (guideIndex < 0) return "The gold path shows a suggested route; any valid route will work.";
+  if (level.guidedPath) {
+    const guideIndex = level.guidedPath.indexOf(currentId);
+    if (guideIndex < 0) return "The gold path shows a suggested route; any valid route will work.";
 
-  const nextId = level.guidedPath[guideIndex + 1];
-  if (!nextId) return "Guided route complete. Enter the delivery zone.";
-  if (nextId === "destination") return "Guide: Continue to the delivery zone.";
+    const nextId = level.guidedPath[guideIndex + 1];
+    if (!nextId) return "Guided route complete. Enter the delivery zone.";
+    if (nextId === "destination") return "Guide: Continue to the delivery zone.";
 
-  const nextNode = level.nodes.find(node => node.id === nextId);
-  return `Guide: Next, go to ${nextNode.name}${nextId === level.packetNode ? " to collect the packet" : ""}.`;
+    const nextNode = level.nodes.find(node => node.id === nextId);
+    return `Guide: Next, go to ${nextNode.name}${nextId === level.packetNode ? " to collect the packet" : ""}.`;
+  }
+
+  const targetId = packetCollected ? "destination" : level.packetNode;
+  const targetNode = level.nodes.find(node => node.id === targetId);
+  const paths = [[currentId]];
+  const visited = new Set([currentId]);
+  let path;
+  while (paths.length > 0) {
+    const currentPath = paths.shift();
+    const lastId = currentPath[currentPath.length - 1];
+    if (lastId === targetId) {
+      path = currentPath;
+      break;
+    }
+
+    adjacentNodes(lastId).forEach(nextId => {
+      if (visited.has(nextId) || (nextId === "destination" && targetId !== "destination") ||
+          nodeIsBlocked(nextId) ||
+          !edgeIsUsable(getEdgeBetween(lastId, nextId))) return;
+      visited.add(nextId);
+      paths.push([...currentPath, nextId]);
+    });
+  }
+
+  if (!path) {
+    return `No open route to ${targetNode.name}. Toggle a path switch to reroute the network.`;
+  }
+  if (path.length === 1) {
+    return packetCollected ? "Packet secured. Enter the delivery zone." :
+      `Reach ${targetNode.name} to secure the packet.`;
+  }
+
+  const nextNode = level.nodes.find(node => node.id === path[1]);
+  if (nextNode.id === targetId) {
+    return packetCollected
+      ? "Next, enter the delivery zone."
+      : `Next, go to ${nextNode.name} to secure the packet.`;
+  }
+  return packetCollected
+    ? `Packet secured. Next, go to ${nextNode.name}.`
+    : `Next, route to ${targetNode.name} via ${nextNode.name}.`;
 }
 
 function moveCourier(direction) {
