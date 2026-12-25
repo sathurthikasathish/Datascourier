@@ -250,6 +250,7 @@ body::before {
   pointer-events: none;
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 14%, #000 86%, transparent);
   mask-image: linear-gradient(to bottom, transparent, #000 14%, #000 86%, transparent);
+  animation: networkAtmosphere 9s ease-in-out infinite;
 }
 
 .topbar { border-bottom-color: rgba(69, 239, 255, .2); box-shadow: 0 1px 18px rgba(0, 194, 255, .035); }
@@ -317,6 +318,7 @@ h1 span { text-shadow: 0 0 26px rgba(69, 239, 255, .3); }
   border: 1px solid rgba(69, 239, 255, .48);
   border-radius: 9px;
   box-shadow: 0 0 17px rgba(69, 239, 255, .13), inset 0 0 16px rgba(69, 239, 255, .06);
+  animation: canvasFramePulse 4.5s ease-in-out infinite;
 }
 .map-grid { filter: drop-shadow(0 0 3px rgba(69, 239, 255, .09)); }
 .edge.is-usable { filter: drop-shadow(0 0 4px rgba(69, 239, 255, .45)); }
@@ -351,8 +353,17 @@ h1 span { text-shadow: 0 0 26px rgba(69, 239, 255, .3); }
   0%, 100% { box-shadow: 0 0 6px rgba(103, 255, 177, .45); }
   50% { box-shadow: 0 0 13px rgba(103, 255, 177, .95); }
 }
+@keyframes networkAtmosphere {
+  0%, 100% { opacity: .14; }
+  50% { opacity: .23; }
+}
+@keyframes canvasFramePulse {
+  0%, 100% { box-shadow: 0 0 14px rgba(69, 239, 255, .11), inset 0 0 13px rgba(69, 239, 255, .045); }
+  50% { box-shadow: 0 0 24px rgba(69, 239, 255, .22), inset 0 0 17px rgba(69, 239, 255, .08); }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .live-dot { animation: none; }
+  body::before, #network-canvas { animation: none; }
   .button-primary:hover { transform: none; }
 }

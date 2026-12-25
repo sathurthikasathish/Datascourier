@@ -267,7 +267,7 @@ function renderLegend() {
   }
 }
 
-function drawNetworkCanvas() {
+function drawNetworkCanvas(timestamp = performance.now()) {
   const context = canvasContext;
   const level = levels[activeLevel];
   const scaleX = networkCanvas.width / 960;
@@ -304,7 +304,7 @@ function drawNetworkCanvas() {
   }
   context.stroke();
 
-  level.edges.forEach(edge => {
+  level.edges.forEach((edge, edgeIndex) => {
     const from = nodeById.get(edge.a);
     const to = nodeById.get(edge.b);
     const fromX = from.x * scaleX;
@@ -327,6 +327,42 @@ function drawNetworkCanvas() {
     if (blocked) context.setLineDash([5, 6]);
     context.stroke();
     context.restore();
+
+    const carriesSignal = !blocked && (onRoute || edge.a === current || edge.b === current);
+    if (carriesSignal) {
+      let pulseFromX = fromX;
+      let pulseFromY = fromY;
+      let pulseToX = toX;
+      let pulseToY = toY;
+      const pathIndex = route.findIndex((id, index) =>
+        index > 0 && [route[index - 1], id].sort().join("|") === key
+      );
+      if (pathIndex > 0) {
+        const pathStart = nodeById.get(route[pathIndex - 1]);
+        const pathEnd = nodeById.get(route[pathIndex]);
+        pulseFromX = pathStart.x * scaleX;
+        pulseFromY = pathStart.y * scaleY;
+        pulseToX = pathEnd.x * scaleX;
+        pulseToY = pathEnd.y * scaleY;
+      } else if (edge.b === current) {
+        pulseFromX = toX;
+        pulseFromY = toY;
+        pulseToX = fromX;
+        pulseToY = fromY;
+      }
+
+      const progress = (timestamp / 1150 + edgeIndex * 0.27) % 1;
+      const pulseX = pulseFromX + (pulseToX - pulseFromX) * progress;
+      const pulseY = pulseFromY + (pulseToY - pulseFromY) * progress;
+      context.save();
+      context.beginPath();
+      context.arc(pulseX, pulseY, onRoute ? 3 : 2.3, 0, Math.PI * 2);
+      context.fillStyle = onRoute ? "#c8ffe0" : edge.secure ? "#9dffc8" : "#b9fbff";
+      context.shadowColor = onRoute ? "#67ffb1" : "#45efff";
+      context.shadowBlur = 12;
+      context.fill();
+      context.restore();
+    }
 
     const label = level.minBandwidth ? `${edge.bandwidth}u` :
       level.secureOnly && edge.secure ? "◆" : "";
@@ -408,6 +444,17 @@ function drawNetworkCanvas() {
     }
     context.restore();
   });
+
+  const scanY = (timestamp / 18) % (networkCanvas.height + 36) - 18;
+  const scanline = context.createLinearGradient(0, scanY - 18, 0, scanY + 18);
+  scanline.addColorStop(0, "rgba(69, 239, 255, 0)");
+  scanline.addColorStop(0.5, "rgba(69, 239, 255, 0.07)");
+  scanline.addColorStop(1, "rgba(69, 239, 255, 0)");
+  context.save();
+  context.globalCompositeOperation = "screen";
+  context.fillStyle = scanline;
+  context.fillRect(0, scanY - 18, networkCanvas.width, 36);
+  context.restore();
 }
 
 function renderMap() {
@@ -649,3 +696,15 @@ networkCanvas.addEventListener("click", event => {
 });
 
 loadLevel(0);
+
+if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  let lastAnimationDraw = 0;
+  const animateNetwork = timestamp => {
+    if (timestamp - lastAnimationDraw >= 50) {
+      drawNetworkCanvas(timestamp);
+      lastAnimationDraw = timestamp;
+    }
+    window.requestAnimationFrame(animateNetwork);
+  };
+  window.requestAnimationFrame(animateNetwork);
+}
