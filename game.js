@@ -7,6 +7,7 @@ const levels = [
     objective: "Deliver packet DC-0452",
     challenge: "No special restrictions. Learn to move between directly connected relays.",
     packetNode: "relay-c",
+    guidedPath: ["source", "relay-a", "relay-c", "relay-d", "destination"],
     nodes: [
       { id: "source", name: "SOURCE", x: 90, y: 260, type: "source" },
       { id: "relay-a", name: "RELAY A", x: 300, y: 150 },
@@ -239,8 +240,12 @@ function updateMissionDetails() {
   document.querySelector("#difficulty").textContent = level.difficulty;
   document.querySelector("#objective-text").textContent = level.objective;
   const packetNode = level.nodes.find(node => node.id === level.packetNode);
+  const guidedRoute = level.guidedPath && level.guidedPath
+    .map(id => id === "destination" ? "DELIVERY ZONE" : level.nodes.find(node => node.id === id).name)
+    .join(" > ");
   document.querySelector("#challenge-text").textContent =
-    `${level.challenge} Pick up the glowing data packet at ${packetNode.name} before delivery.`;
+    `${level.challenge} Pick up the glowing data packet at ${packetNode.name} before delivery.` +
+    (guidedRoute ? ` Guided route: ${guidedRoute}.` : "");
   document.querySelector("#map-id").textContent = level.id;
   document.querySelector("#packet-id").textContent = `DC-${String(452 + activeLevel).padStart(4, "0")}`;
   document.querySelector("#hop-limit").textContent = level.maxHops ? `MAX ${level.maxHops} HOPS` : "NO HOP LIMIT";
@@ -254,6 +259,7 @@ function renderLegend() {
     ["packet", "Data packet"]
   ];
   const level = levels[activeLevel];
+  if (level.guidedPath) items.push(["guide", "Guided path"]);
   if (level.blockedNodes) items.push(["blocked", "Firewall"]);
   if (level.requiredNodes) items.push(["required", "Required relay"]);
 
@@ -587,6 +593,9 @@ function drawNetworkCanvas(timestamp = performance.now()) {
   const routeEdges = new Set(route.slice(1).map((id, index) =>
     [route[index], id].sort().join("|")
   ));
+  const guidedEdges = new Set((level.guidedPath || []).slice(1).map((id, index) =>
+    [level.guidedPath[index], id].sort().join("|")
+  ));
   const current = route[route.length - 1];
   const visited = new Set(route);
   const usableNext = new Set(adjacentNodes(current).filter(id =>
@@ -626,6 +635,7 @@ function drawNetworkCanvas(timestamp = performance.now()) {
     const key = [edge.a, edge.b].sort().join("|");
     const blocked = !edgeIsUsable(edge) || nodeIsBlocked(edge.a) || nodeIsBlocked(edge.b);
     const onRoute = routeEdges.has(key);
+    const onGuide = guidedEdges.has(key);
     const glowPhase = (timestamp / 640 + edgeIndex * 0.23) % 1;
     const glowPulse = (Math.sin(glowPhase * Math.PI * 2) + 1) / 2;
 
@@ -633,12 +643,15 @@ function drawNetworkCanvas(timestamp = performance.now()) {
     context.beginPath();
     context.moveTo(fromX, fromY);
     context.lineTo(toX, toY);
-    context.lineWidth = onRoute ? 3 : 2;
-    context.strokeStyle = onRoute ? "#67ffb1" : blocked ? "#754b55" : "#38bdca";
-    context.globalAlpha = onRoute ? 0.9 : blocked ? 0.48 : 0.62 + glowPulse * 0.2;
-    context.shadowColor = onRoute ? "#67ffb1" : blocked ? "#ff657e" : "#45efff";
-    context.shadowBlur = onRoute ? 15 : blocked ? 3 : 5 + glowPulse * 6;
+    context.lineWidth = onRoute ? 3 : onGuide ? 2.5 : 2;
+    context.strokeStyle = onRoute ? "#67ffb1" :
+      blocked ? "#754b55" : onGuide ? "#ffc96f" : "#38bdca";
+    context.globalAlpha = onRoute ? 0.9 : blocked ? 0.48 : onGuide ? 0.9 : 0.62 + glowPulse * 0.2;
+    context.shadowColor = onRoute ? "#67ffb1" :
+      blocked ? "#ff657e" : onGuide ? "#ffc96f" : "#45efff";
+    context.shadowBlur = onRoute ? 15 : blocked ? 3 : onGuide ? 10 : 5 + glowPulse * 6;
     if (blocked) context.setLineDash([5, 6]);
+    else if (onGuide && !onRoute) context.setLineDash([6, 4]);
     context.stroke();
     context.restore();
 
@@ -963,6 +976,22 @@ function collectDataPacket() {
   setMessage("Data packet picked up. Deliver it by entering the glowing delivery zone.", false);
 }
 
+function getGuidedHint() {
+  const level = levels[activeLevel];
+  if (!level.guidedPath) return "";
+
+  const currentId = route[route.length - 1];
+  const guideIndex = level.guidedPath.indexOf(currentId);
+  if (guideIndex < 0) return "The gold path shows a suggested route; any valid route will work.";
+
+  const nextId = level.guidedPath[guideIndex + 1];
+  if (!nextId) return "Guided route complete. Enter the delivery zone.";
+  if (nextId === "destination") return "Guide: Continue to the delivery zone.";
+
+  const nextNode = level.nodes.find(node => node.id === nextId);
+  return `Guide: Next, go to ${nextNode.name}${nextId === level.packetNode ? " to collect the packet" : ""}.`;
+}
+
 function moveCourier(direction) {
   if (delivered) return;
 
@@ -1024,7 +1053,7 @@ function selectNode(id) {
   if (previousIndex !== -1) {
     beginCourierTravel(current, id);
     route = route.slice(0, previousIndex + 1);
-    setMessage("Route backtracked. Choose the next relay.", false);
+    setMessage(getGuidedHint() || "Route backtracked. Choose the next relay.", false);
     updateRouteDisplay();
     return;
   }
@@ -1047,7 +1076,7 @@ function selectNode(id) {
 
   beginCourierTravel(current, id);
   route.push(id);
-  setMessage("", false);
+  setMessage(getGuidedHint(), false);
   updateRouteDisplay();
 }
 
@@ -1096,7 +1125,7 @@ function loadLevel(index) {
   collisionNodeId = null;
   delivered = false;
   deliveryBanner.hidden = true;
-  setMessage("Choose a connected relay to begin routing.", false);
+  setMessage(getGuidedHint() || "Choose a connected relay to begin routing.", false);
   updateMissionDetails();
   createLevelTabs();
   updateCampaignProgress();
